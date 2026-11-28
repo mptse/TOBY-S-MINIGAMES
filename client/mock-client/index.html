@@ -103,6 +103,55 @@
           <button type="submit">Ver Detalle</button>
         </form>
       </section>
+
+      <!-- Módulo SCORES -->
+      <section class="module-group">
+        <h2>4. Scores (<code>/scores</code>, <code>/users/me/matches</code>)</h2>
+
+        <form id="form-record-score" class="card">
+          <h3>POST /scores (Player o Guest)</h3>
+          <input name="game_slug" type="text" placeholder="game_slug (ej. trivia)" value="trivia" required />
+          <input name="game_mode" type="text" placeholder="game_mode (ej. standard)" value="standard" />
+          <input name="score" type="number" placeholder="score (ej. 1500)" required />
+          <input name="game_data" type="text" placeholder='game_data JSON opcional (ej. {"level":2})' />
+          <button type="submit">Enviar Puntaje</button>
+        </form>
+
+        <form id="form-my-matches" class="card">
+          <h3>GET /users/me/matches (Solo Player)</h3>
+          <input name="game" type="text" placeholder="filtrar por game slug (opcional)" />
+          <input name="mode" type="text" placeholder="filtrar por game_mode (opcional)" />
+          <button type="submit">Consultar Historial</button>
+        </form>
+      </section>
+
+      <!-- Módulo RANKINGS -->
+      <section class="module-group">
+        <h2>5. Rankings (<code>/rankings</code>)</h2>
+
+        <form id="form-global-rankings" class="card">
+          <h3>GET /rankings (Global)</h3>
+          <select name="period">
+            <option value="all">all (Histórico)</option>
+            <option value="daily">daily (24h)</option>
+            <option value="weekly">weekly (7d)</option>
+          </select>
+          <input name="limit" type="number" placeholder="limit (default 10)" value="10" />
+          <button type="submit">Ver Ranking Global</button>
+        </form>
+
+        <form id="form-game-rankings" class="card">
+          <h3>GET /rankings/:slug (Por Juego)</h3>
+          <input name="slug" type="text" placeholder="slug del juego (ej. trivia)" value="trivia" required />
+          <select name="period">
+            <option value="all">all (Histórico)</option>
+            <option value="daily">daily (24h)</option>
+            <option value="weekly">weekly (7d)</option>
+          </select>
+          <input name="limit" type="number" placeholder="limit (default 10)" value="10" />
+          <button type="submit">Ver Ranking del Juego</button>
+        </form>
+      </section>
     </div>
 
     <!-- Inspector de Respuesta -->

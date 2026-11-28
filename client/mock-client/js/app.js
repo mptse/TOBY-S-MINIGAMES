@@ -160,5 +160,58 @@ async function loadCatalogCategories() {
 
 document.getElementById("btn-reload-catalog").addEventListener("click", loadCatalogCategories);
 
+document.getElementById("form-record-score").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const payload = {
+    game_slug: fd.get("game_slug").toString().trim(),
+    game_mode: fd.get("game_mode")?.toString().trim() || "standard",
+    score: Number(fd.get("score")),
+  };
+  const rawGameData = fd.get("game_data")?.toString().trim();
+  if (rawGameData) {
+    try {
+      payload.game_data = JSON.parse(rawGameData);
+    } catch {
+      renderResponse({ status: 400, ok: false, data: { error: "Invalid JSON in game_data" }, endpoint: "POST /scores" });
+      return;
+    }
+  }
+  const res = await apiRequest("POST", "/scores", payload, true);
+  renderResponse(res);
+});
+
+document.getElementById("form-my-matches").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const params = new URLSearchParams();
+  const game = fd.get("game")?.toString().trim();
+  const mode = fd.get("mode")?.toString().trim();
+  if (game) params.set("game", game);
+  if (mode) params.set("mode", mode);
+  const qs = params.toString() ? `?${params.toString()}` : "";
+  const res = await apiRequest("GET", `/users/me/matches${qs}`, null, true);
+  renderResponse(res);
+});
+
+document.getElementById("form-global-rankings").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const period = fd.get("period") || "all";
+  const limit = fd.get("limit") || "10";
+  const res = await apiRequest("GET", `/rankings?period=${encodeURIComponent(period)}&limit=${encodeURIComponent(limit)}`);
+  renderResponse(res);
+});
+
+document.getElementById("form-game-rankings").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const slug = encodeURIComponent(fd.get("slug").toString().trim());
+  const period = fd.get("period") || "all";
+  const limit = fd.get("limit") || "10";
+  const res = await apiRequest("GET", `/rankings/${slug}?period=${encodeURIComponent(period)}&limit=${encodeURIComponent(limit)}`);
+  renderResponse(res);
+});
+
 updateTokenPreview();
 loadCatalogCategories();

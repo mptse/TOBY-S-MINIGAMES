@@ -92,7 +92,8 @@ body {
   color: #f8fafc;
 }
 
-input {
+input,
+select {
   padding: 0.45rem 0.65rem;
   border-radius: 6px;
   border: 1px solid #475569;
