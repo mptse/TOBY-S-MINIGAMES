@@ -152,6 +152,35 @@
           <button type="submit">Ver Ranking del Juego</button>
         </form>
       </section>
+
+      <!-- Módulo TIENDA E INVENTARIO -->
+      <section class="module-group">
+        <h2>6. Tienda e Inventario (<code>/store</code>)</h2>
+
+        <div class="card">
+          <h3>Saldo y Catálogo de Recompensas (GET /store/items)</h3>
+          <div class="inline-row">
+            <span>Saldo actual: <strong id="store-balance">—</strong> Tobycoins</span>
+            <button type="button" id="btn-refresh-balance" class="secondary">Actualizar Saldo</button>
+          </div>
+          <form id="form-store-items" class="inline-row">
+            <select name="category" id="store-category-select">
+              <option value="">Todas las categorías</option>
+              <option value="avatar">avatar</option>
+              <option value="frame">frame</option>
+              <option value="theme">theme</option>
+            </select>
+            <button type="submit">Cargar Tienda</button>
+          </form>
+          <div id="store-items-grid" class="games-grid"></div>
+        </div>
+
+        <div class="card">
+          <h3>Mi Inventario (GET /users/me/inventory)</h3>
+          <button type="button" id="btn-load-inventory">Cargar Mi Inventario</button>
+          <div id="inventory-grid" class="games-grid"></div>
+        </div>
+      </section>
     </div>
 
     <!-- Inspector de Respuesta -->

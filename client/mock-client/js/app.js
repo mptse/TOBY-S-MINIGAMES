@@ -18,6 +18,26 @@ function renderResponse(result) {
     setToken(result.data.data.token);
     updateTokenPreview();
   }
+
+  const d = result.data?.data;
+  if (result.ok && d) {
+    if (typeof d.tobycoin === "number") {
+      updateBalanceDisplay(d.tobycoin);
+    } else if (typeof d.total_tobycoin === "number") {
+      updateBalanceDisplay(d.total_tobycoin);
+    } else if (typeof d.remaining_tobycoin === "number") {
+      updateBalanceDisplay(d.remaining_tobycoin);
+    } else if (d.player && typeof d.player.tobycoin === "number") {
+      updateBalanceDisplay(d.player.tobycoin);
+    }
+  }
+}
+
+function updateBalanceDisplay(amount) {
+  const el = document.getElementById("store-balance");
+  if (el) {
+    el.textContent = typeof amount === "number" ? String(amount) : "—";
+  }
 }
 
 document.getElementById("btn-clear-token").addEventListener("click", () => {
@@ -212,6 +232,96 @@ document.getElementById("form-game-rankings").addEventListener("submit", async (
   const res = await apiRequest("GET", `/rankings/${slug}?period=${encodeURIComponent(period)}&limit=${encodeURIComponent(limit)}`);
   renderResponse(res);
 });
+
+async function refreshBalance() {
+  const res = await apiRequest("GET", "/users/me", null, true);
+  renderResponse(res);
+}
+
+async function loadStoreItems(category = "") {
+  const query = category ? `?category=${encodeURIComponent(category)}` : "";
+  const res = await apiRequest("GET", `/store/items${query}`);
+  renderResponse(res);
+
+  const grid = document.getElementById("store-items-grid");
+  const items = res.data?.data?.items;
+  if (!res.ok || !items || items.length === 0) {
+    grid.innerHTML = `<span class="endpoint-label">Sin ítems disponibles.</span>`;
+    return;
+  }
+
+  grid.innerHTML = "";
+  for (const item of items) {
+    const tile = document.createElement("div");
+    tile.className = "game-tile";
+    tile.innerHTML = `
+      <strong>${item.item_name}</strong>
+      <p>${item.desc_item}</p>
+      <small>Categoría: <code>${item.categoria_slug}</code> | Precio: <strong>${item.price}</strong> TC</small>
+    `;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = `Comprar (${item.price} TC)`;
+    btn.addEventListener("click", async () => {
+      const purchaseRes = await apiRequest("POST", "/store/purchase", { item_id: item.item_id }, true);
+      renderResponse(purchaseRes);
+      if (purchaseRes.ok) {
+        await loadInventory();
+      }
+    });
+    tile.appendChild(btn);
+    grid.appendChild(tile);
+  }
+}
+
+async function loadInventory() {
+  const res = await apiRequest("GET", "/users/me/inventory", null, true);
+  renderResponse(res);
+
+  const grid = document.getElementById("inventory-grid");
+  const items = res.data?.data?.items;
+  if (!res.ok || !items || items.length === 0) {
+    grid.innerHTML = `<span class="endpoint-label">Inventario vacío o sin sesión de jugador.</span>`;
+    return;
+  }
+
+  grid.innerHTML = "";
+  for (const item of items) {
+    const tile = document.createElement("div");
+    tile.className = "game-tile";
+    tile.innerHTML = `
+      <strong>${item.item_name} ${item.is_equiped ? "✅ (Equipado)" : ""}</strong>
+      <p>${item.desc_item}</p>
+      <small>Categoría: <code>${item.categoria_slug}</code></small>
+    `;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    const nextState = !item.is_equiped;
+    btn.textContent = nextState ? "Equipar" : "Desequipar";
+    btn.addEventListener("click", async () => {
+      const equipRes = await apiRequest(
+        "PATCH",
+        `/users/me/inventory/${encodeURIComponent(item.item_id)}/equip`,
+        { equip: nextState },
+        true
+      );
+      renderResponse(equipRes);
+      if (equipRes.ok) {
+        await loadInventory();
+      }
+    });
+    tile.appendChild(btn);
+    grid.appendChild(tile);
+  }
+}
+
+document.getElementById("btn-refresh-balance").addEventListener("click", refreshBalance);
+document.getElementById("form-store-items").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const cat = new FormData(e.target).get("category")?.toString() || "";
+  await loadStoreItems(cat);
+});
+document.getElementById("btn-load-inventory").addEventListener("click", loadInventory);
 
 updateTokenPreview();
 loadCatalogCategories();
