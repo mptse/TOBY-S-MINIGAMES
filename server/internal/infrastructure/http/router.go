@@ -11,6 +11,12 @@ import (
 	gamesApp "github.com/toby-minigames/server/internal/modules/games/application"
 	gamesHandler "github.com/toby-minigames/server/internal/modules/games/handler"
 	gamesInfra "github.com/toby-minigames/server/internal/modules/games/infrastructure"
+	rankingsApp "github.com/toby-minigames/server/internal/modules/rankings/application"
+	rankingsHandler "github.com/toby-minigames/server/internal/modules/rankings/handler"
+	rankingsInfra "github.com/toby-minigames/server/internal/modules/rankings/infrastructure"
+	scoresApp "github.com/toby-minigames/server/internal/modules/scores/application"
+	scoresHandler "github.com/toby-minigames/server/internal/modules/scores/handler"
+	scoresInfra "github.com/toby-minigames/server/internal/modules/scores/infrastructure"
 	usersApp "github.com/toby-minigames/server/internal/modules/users/application"
 	usersHandler "github.com/toby-minigames/server/internal/modules/users/handler"
 	usersInfra "github.com/toby-minigames/server/internal/modules/users/infrastructure"
@@ -45,15 +51,24 @@ func NewRouter(db *gorm.DB, jwtMgr *security.JWTManager, environment string) *gi
 	profileRepo := usersInfra.NewPostgresGameProfileRepository(db)
 	gameRepo := gamesInfra.NewPostgresGameRepository(db)
 	categoryRepo := gamesInfra.NewPostgresCategoryRepository(db)
+	matchRepo := scoresInfra.NewPostgresMatchHistoryRepository(db)
+	rankingRepo := rankingsInfra.NewPostgresRankingRepository(db)
 
 	authSvc := authApp.NewAuthService(playerRepo, jwtMgr)
 	userSvc := usersApp.NewUserService(playerRepo, profileRepo, gameRepo)
 	gameSvc := gamesApp.NewGameService(gameRepo, categoryRepo)
+	scoreSvc := scoresApp.NewScoreService(matchRepo, gameRepo)
+	rankingSvc := rankingsApp.NewRankingService(rankingRepo, gameRepo)
+
+	authMW := middleware.AuthRequired(jwtMgr)
+	playerOnlyMW := middleware.PlayerOnly()
 
 	v1 := router.Group("/api/v1")
 	authHandler.NewAuthHandler(authSvc).RegisterRoutes(v1)
-	usersHandler.NewUserHandler(userSvc).RegisterRoutes(v1, middleware.AuthRequired(jwtMgr), middleware.PlayerOnly())
+	usersHandler.NewUserHandler(userSvc).RegisterRoutes(v1, authMW, playerOnlyMW)
 	gamesHandler.NewGameHandler(gameSvc).RegisterRoutes(v1)
+	scoresHandler.NewScoreHandler(scoreSvc).RegisterRoutes(v1, authMW, playerOnlyMW)
+	rankingsHandler.NewRankingHandler(rankingSvc).RegisterRoutes(v1)
 
 	return router
 }

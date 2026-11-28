@@ -187,3 +187,18 @@ Todas las respuestas expuestas por los handlers deben utilizar el formato unific
      - Si el `slug` **existe** pero no tiene juegos activos asignados, responde `200 OK` con `{ "games": [] }` (lista vacía, nunca `null`).
 3. **`GET /api/v1/games/:slug`:**
    - Retorna el detalle completo del minijuego incluyendo su arreglo `categories`, o `404 NOT_FOUND` si el `slug` no existe.
+
+---
+
+## 9. Contratos de Puntuaciones (`scores`) y Clasificación (`rankings`)
+
+1. **`POST /api/v1/scores` (Protegido `AuthRequired` — acepta `player` y `guest`):**
+   - Body: `{ "game_slug", "game_mode"?, "score", "game_data"? }`.
+   - `score < 0` retorna `400 VALIDATION_ERROR`. `score == 0` es válido sin recompensa.
+   - **Invitado (`guest`):** Responde `200 OK` con `{ "persisted": false, ... }` sin escribir en PostgreSQL.
+   - **Jugador (`player`):** Calcula `xp_earned` y `tobycoins_earned` en el servidor y ejecuta una transacción atómica (`match_history` + `game_profiles` + `players`), respondiendo `201 Created` con `{ "persisted": true, "match_id", ... }`.
+2. **`GET /api/v1/users/me/matches` (Protegido `PlayerOnly`):**
+   - Query params opcionales: `?game=<slug>&mode=<game_mode>&limit=20&offset=0`.
+3. **`GET /api/v1/rankings` y `GET /api/v1/rankings/:slug` (Públicos):**
+   - Query params opcionales: `?period=all|daily|weekly&limit=10`.
+   - `all` consulta `game_profiles`; `daily`/`weekly` agregan `MAX(score_obtained)` sobre `match_history`.

@@ -15,6 +15,7 @@ import (
 	httpserver "github.com/toby-minigames/server/internal/infrastructure/http"
 	gamesDomain "github.com/toby-minigames/server/internal/modules/games/domain"
 	gamesInfra "github.com/toby-minigames/server/internal/modules/games/infrastructure"
+	scoresInfra "github.com/toby-minigames/server/internal/modules/scores/infrastructure"
 	usersDomain "github.com/toby-minigames/server/internal/modules/users/domain"
 	usersInfra "github.com/toby-minigames/server/internal/modules/users/infrastructure"
 	"github.com/toby-minigames/server/internal/shared/database"
@@ -297,5 +298,178 @@ func TestHTTPIntegration_CatalogAndCategories(t *testing.T) {
 	_ = json.Unmarshal(env.Data, &detailData)
 	if detailData.NameSlug != "trivia" || len(detailData.Categories) < 2 {
 		t.Fatalf("expected trivia with >= 2 categories, got %+v", detailData)
+	}
+}
+
+func TestHTTPIntegration_ScoresAndRankings(t *testing.T) {
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		t.Skip("DATABASE_URL not set; skipping scores and rankings HTTP integration test")
+	}
+
+	db, err := database.NewConnection(dsn, "development", database.DefaultPoolConfig())
+	if err != nil {
+		t.Fatalf("failed connecting to PostgreSQL: %v", err)
+	}
+
+	jwtMgr, err := security.NewJWTManager("test", 24)
+	if err != nil {
+		t.Fatalf("failed creating JWT manager: %v", err)
+	}
+
+	router := httpserver.NewRouter(db, jwtMgr, "development")
+
+	// Seed a temporary active game so rankings test is isolated from existing seed data
+	suffix := uuid.NewString()[:8]
+	gameSlug := "rank-game-" + suffix
+	gameRepo := gamesInfra.NewPostgresGameRepository(db)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	tempGame, err := gamesDomain.NewGame("Rank Test Game", gameSlug, "Temporary game for rankings", "thumb.png")
+	if err != nil {
+		t.Fatalf("failed creating game entity: %v", err)
+	}
+	if err := gameRepo.Create(ctx, tempGame); err != nil {
+		t.Fatalf("failed persisting temp game: %v", err)
+	}
+
+	var playerOneID, playerTwoID uuid.UUID
+	t.Cleanup(func() {
+		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cleanCancel()
+		for _, pid := range []uuid.UUID{playerOneID, playerTwoID} {
+			if pid != uuid.Nil {
+				db.WithContext(cleanCtx).Where("player_id = ?", pid).Delete(&scoresInfra.MatchHistoryModel{})
+				db.WithContext(cleanCtx).Where("player_id = ?", pid).Delete(&usersInfra.GameProfileModel{})
+				db.WithContext(cleanCtx).Where("player_id = ?", pid).Delete(&usersInfra.PlayerModel{})
+			}
+		}
+		db.WithContext(cleanCtx).Where("game_id = ?", tempGame.ID).Delete(&gamesInfra.GameModel{})
+	})
+
+	// 1. Guest score returns 200 with persisted=false, and negative score returns 400
+	_, env := doJSONRequest(t, router, http.MethodPost, "/api/v1/auth/guest", nil, "")
+	var guestAuth struct {
+		Token string `json:"token"`
+	}
+	_ = json.Unmarshal(env.Data, &guestAuth)
+
+	rec, env := doJSONRequest(t, router, http.MethodPost, "/api/v1/scores", map[string]any{
+		"game_slug": gameSlug,
+		"score":     -5,
+	}, guestAuth.Token)
+	if rec.Code != http.StatusBadRequest || env.Error == nil || env.Error.Code != "VALIDATION_ERROR" {
+		t.Fatalf("expected 400 VALIDATION_ERROR for negative score, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	rec, env = doJSONRequest(t, router, http.MethodPost, "/api/v1/scores", map[string]any{
+		"game_slug": gameSlug,
+		"score":     500,
+	}, guestAuth.Token)
+	if rec.Code != http.StatusOK || !env.Success {
+		t.Fatalf("expected 200 OK for guest score, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	var guestScore struct {
+		Persisted bool `json:"persisted"`
+	}
+	_ = json.Unmarshal(env.Data, &guestScore)
+	if guestScore.Persisted {
+		t.Fatal("expected guest score persisted=false")
+	}
+
+	rec, _ = doJSONRequest(t, router, http.MethodGet, "/api/v1/users/me/matches", nil, guestAuth.Token)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 FORBIDDEN for guest on /users/me/matches, got %d", rec.Code)
+	}
+
+	// 2. Register two players and record scores
+	registerPlayer := func(name string) (uuid.UUID, string) {
+		_, regEnv := doJSONRequest(t, router, http.MethodPost, "/api/v1/auth/register", map[string]string{
+			"email":    fmt.Sprintf("%s_%s@example.com", name, suffix),
+			"password": "example",
+			"nickname": name,
+		}, "")
+		var data struct {
+			Token  string `json:"token"`
+			Player struct {
+				PlayerID uuid.UUID `json:"player_id"`
+			} `json:"player"`
+		}
+		_ = json.Unmarshal(regEnv.Data, &data)
+		return data.Player.PlayerID, data.Token
+	}
+
+	var tokenOne, tokenTwo string
+	playerOneID, tokenOne = registerPlayer("Alice_" + suffix)
+	playerTwoID, tokenTwo = registerPlayer("Bob_" + suffix)
+
+	rec, env = doJSONRequest(t, router, http.MethodPost, "/api/v1/scores", map[string]any{
+		"game_slug": gameSlug,
+		"game_mode": "timed",
+		"score":     2500,
+		"game_data": map[string]any{"level": 4},
+	}, tokenOne)
+	if rec.Code != http.StatusCreated || !env.Success {
+		t.Fatalf("expected 201 for player 1 score, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	var p1Res struct {
+		Persisted     bool `json:"persisted"`
+		TotalExp      int  `json:"total_exp"`
+		TotalTobycoin int  `json:"total_tobycoin"`
+		HighestScore  int  `json:"highest_score"`
+		MatchesPlayed int  `json:"matches_played"`
+	}
+	_ = json.Unmarshal(env.Data, &p1Res)
+	if !p1Res.Persisted || p1Res.TotalExp != 250 || p1Res.TotalTobycoin != 50 || p1Res.HighestScore != 2500 || p1Res.MatchesPlayed != 1 {
+		t.Fatalf("unexpected player 1 score result: %+v", p1Res)
+	}
+
+	rec, _ = doJSONRequest(t, router, http.MethodPost, "/api/v1/scores", map[string]any{
+		"game_slug": gameSlug,
+		"game_mode": "standard",
+		"score":     900,
+	}, tokenTwo)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected 201 for player 2 score, got %d", rec.Code)
+	}
+
+	// 3. Verify filtered /users/me/matches
+	rec, env = doJSONRequest(t, router, http.MethodGet, "/api/v1/users/me/matches?game="+gameSlug+"&mode=timed", nil, tokenOne)
+	if rec.Code != http.StatusOK || !env.Success {
+		t.Fatalf("expected 200 for /users/me/matches, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	var matchList struct {
+		Matches []struct {
+			ScoreObtained int `json:"score_obtained"`
+		} `json:"matches"`
+	}
+	_ = json.Unmarshal(env.Data, &matchList)
+	if len(matchList.Matches) != 1 || matchList.Matches[0].ScoreObtained != 2500 {
+		t.Fatalf("expected 1 filtered match with score=2500, got %+v", matchList.Matches)
+	}
+
+	// 4. Verify rankings ordering (all & daily) and global rankings
+	for _, period := range []string{"all", "daily", "weekly"} {
+		rec, env = doJSONRequest(t, router, http.MethodGet, "/api/v1/rankings/"+gameSlug+"?period="+period, nil, "")
+		if rec.Code != http.StatusOK || !env.Success {
+			t.Fatalf("expected 200 for /rankings/%s?period=%s, got %d (%s)", gameSlug, period, rec.Code, rec.Body.String())
+		}
+		var rankData struct {
+			Rankings []struct {
+				Rank     int       `json:"rank"`
+				PlayerID uuid.UUID `json:"player_id"`
+				Score    int       `json:"score"`
+			} `json:"rankings"`
+		}
+		_ = json.Unmarshal(env.Data, &rankData)
+		if len(rankData.Rankings) != 2 || rankData.Rankings[0].PlayerID != playerOneID || rankData.Rankings[1].PlayerID != playerTwoID {
+			t.Fatalf("unexpected ranking order for period=%s: %+v", period, rankData.Rankings)
+		}
+	}
+
+	rec, _ = doJSONRequest(t, router, http.MethodGet, "/api/v1/rankings?period=all&limit=10", nil, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for global /rankings, got %d", rec.Code)
 	}
 }
