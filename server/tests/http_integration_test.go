@@ -13,6 +13,8 @@ import (
 
 	"github.com/google/uuid"
 	httpserver "github.com/toby-minigames/server/internal/infrastructure/http"
+	economyDomain "github.com/toby-minigames/server/internal/modules/economy/domain"
+	economyInfra "github.com/toby-minigames/server/internal/modules/economy/infrastructure"
 	gamesDomain "github.com/toby-minigames/server/internal/modules/games/domain"
 	gamesInfra "github.com/toby-minigames/server/internal/modules/games/infrastructure"
 	scoresInfra "github.com/toby-minigames/server/internal/modules/scores/infrastructure"
@@ -471,5 +473,237 @@ func TestHTTPIntegration_ScoresAndRankings(t *testing.T) {
 	rec, _ = doJSONRequest(t, router, http.MethodGet, "/api/v1/rankings?period=all&limit=10", nil, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200 for global /rankings, got %d", rec.Code)
+	}
+}
+
+func TestHTTPIntegration_StoreAndInventory(t *testing.T) {
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		t.Skip("DATABASE_URL not set; skipping HTTP integration test")
+	}
+
+	db, err := database.NewConnection(dsn, "development", database.DefaultPoolConfig())
+	if err != nil {
+		t.Fatalf("failed connecting to PostgreSQL: %v", err)
+	}
+
+	jwtMgr, err := security.NewJWTManager("test", 24)
+	if err != nil {
+		t.Fatalf("failed creating JWT manager: %v", err)
+	}
+
+	router := httpserver.NewRouter(db, jwtMgr, "development")
+	suffix := uuid.NewString()[:8]
+
+	gameRepo := gamesInfra.NewPostgresGameRepository(db)
+	itemRepo := economyInfra.NewPostgresItemRepository(db)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	gameSlug := fmt.Sprintf("store-game-%s", suffix)
+	testGame, err := gamesDomain.NewGame("Store Test Game", gameSlug, "Store test game", "thumb.png")
+	if err != nil {
+		t.Fatalf("failed creating game entity: %v", err)
+	}
+	if err := gameRepo.Create(ctx, testGame); err != nil {
+		t.Fatalf("failed persisting test game: %v", err)
+	}
+
+	avatarAsset := fmt.Sprintf("avatar_test_%s.png", suffix)
+	avatarItem, err := economyDomain.NewItem(
+		"Avatar Test "+suffix,
+		"Test avatar reward",
+		"avatar",
+		30,
+		nil,
+		map[string]any{"asset_path": avatarAsset},
+	)
+	if err != nil {
+		t.Fatalf("failed creating avatar item: %v", err)
+	}
+	if err := itemRepo.Create(ctx, avatarItem); err != nil {
+		t.Fatalf("failed persisting avatar item: %v", err)
+	}
+
+	frameItem, err := economyDomain.NewItem(
+		"Frame Test "+suffix,
+		"Test frame reward",
+		"frame",
+		200,
+		nil,
+		map[string]any{"color": "#FFD700"},
+	)
+	if err != nil {
+		t.Fatalf("failed creating frame item: %v", err)
+	}
+	if err := itemRepo.Create(ctx, frameItem); err != nil {
+		t.Fatalf("failed persisting frame item: %v", err)
+	}
+
+	var playerID uuid.UUID
+	t.Cleanup(func() {
+		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cleanCancel()
+		if playerID != uuid.Nil {
+			db.WithContext(cleanCtx).Where("player_id = ?", playerID).Delete(&economyInfra.InventoryModel{})
+			db.WithContext(cleanCtx).Where("player_id = ?", playerID).Delete(&scoresInfra.MatchHistoryModel{})
+			db.WithContext(cleanCtx).Where("player_id = ?", playerID).Delete(&usersInfra.GameProfileModel{})
+			db.WithContext(cleanCtx).Where("player_id = ?", playerID).Delete(&usersInfra.PlayerModel{})
+		}
+		db.WithContext(cleanCtx).Where("item_id IN ?", []uuid.UUID{avatarItem.ID, frameItem.ID}).Delete(&economyInfra.ItemModel{})
+		db.WithContext(cleanCtx).Where("game_id = ?", testGame.ID).Delete(&gamesInfra.GameModel{})
+	})
+
+	// 1. Guest access is forbidden on purchase, inventory, and equip endpoints
+	rec, env := doJSONRequest(t, router, http.MethodPost, "/api/v1/auth/guest", nil, "")
+	if rec.Code != http.StatusCreated || !env.Success {
+		t.Fatalf("expected 201 for guest auth, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	var guestAuth struct {
+		Token string `json:"token"`
+	}
+	_ = json.Unmarshal(env.Data, &guestAuth)
+
+	for _, check := range []struct {
+		method string
+		path   string
+		body   any
+	}{
+		{http.MethodGet, "/api/v1/users/me/inventory", nil},
+		{http.MethodPost, "/api/v1/store/purchase", map[string]string{"item_id": avatarItem.ID.String()}},
+		{http.MethodPatch, "/api/v1/users/me/inventory/" + avatarItem.ID.String() + "/equip", map[string]bool{"equip": true}},
+	} {
+		rec, env = doJSONRequest(t, router, check.method, check.path, check.body, guestAuth.Token)
+		if rec.Code != http.StatusForbidden || env.Error == nil || env.Error.Code != "FORBIDDEN" {
+			t.Fatalf("expected 403 FORBIDDEN for guest on %s %s, got %d (%s)", check.method, check.path, rec.Code, rec.Body.String())
+		}
+	}
+
+	// 2. Public store listing & category filter
+	rec, env = doJSONRequest(t, router, http.MethodGet, "/api/v1/store/items?category=avatar", nil, "")
+	if rec.Code != http.StatusOK || !env.Success {
+		t.Fatalf("expected 200 for /store/items?category=avatar, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	var storeList struct {
+		Items []struct {
+			ItemID        uuid.UUID `json:"item_id"`
+			CategoriaSlug string    `json:"categoria_slug"`
+		} `json:"items"`
+	}
+	_ = json.Unmarshal(env.Data, &storeList)
+	foundAvatar := false
+	for _, it := range storeList.Items {
+		if it.CategoriaSlug != "avatar" {
+			t.Fatalf("expected only avatar category items, got %q", it.CategoriaSlug)
+		}
+		if it.ItemID == avatarItem.ID {
+			foundAvatar = true
+		}
+	}
+	if !foundAvatar {
+		t.Fatalf("expected seeded avatar item %s in /store/items?category=avatar", avatarItem.ID)
+	}
+
+	// 3. Register player (0 tobycoins) and attempt purchase -> INSUFFICIENT_FUNDS
+	rec, env = doJSONRequest(t, router, http.MethodPost, "/api/v1/auth/register", map[string]string{
+		"email":    fmt.Sprintf("store_%s@example.com", suffix),
+		"password": "example",
+		"nickname": "StoreTester",
+	}, "")
+	if rec.Code != http.StatusCreated || !env.Success {
+		t.Fatalf("expected 201 for register, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	var regData struct {
+		Token  string `json:"token"`
+		Player struct {
+			PlayerID uuid.UUID `json:"player_id"`
+		} `json:"player"`
+	}
+	_ = json.Unmarshal(env.Data, &regData)
+	playerID = regData.Player.PlayerID
+	token := regData.Token
+
+	rec, env = doJSONRequest(t, router, http.MethodPost, "/api/v1/store/purchase", map[string]string{
+		"item_id": avatarItem.ID.String(),
+	}, token)
+	if rec.Code != http.StatusConflict || env.Error == nil || env.Error.Code != "INSUFFICIENT_FUNDS" {
+		t.Fatalf("expected 409 INSUFFICIENT_FUNDS, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// 4. Earn 50 tobycoins from a match, then purchase avatar item (price 30)
+	rec, env = doJSONRequest(t, router, http.MethodPost, "/api/v1/scores", map[string]any{
+		"game_slug": gameSlug,
+		"game_mode": "standard",
+		"score":     2500,
+	}, token)
+	if rec.Code != http.StatusCreated || !env.Success {
+		t.Fatalf("expected 201 for score, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	rec, env = doJSONRequest(t, router, http.MethodPost, "/api/v1/store/purchase", map[string]string{
+		"item_id": avatarItem.ID.String(),
+	}, token)
+	if rec.Code != http.StatusCreated || !env.Success {
+		t.Fatalf("expected 201 for purchase, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	var purchaseData struct {
+		InventoryID       uuid.UUID `json:"inventory_id"`
+		ItemID            uuid.UUID `json:"item_id"`
+		RemainingTobycoin int       `json:"remaining_tobycoin"`
+	}
+	_ = json.Unmarshal(env.Data, &purchaseData)
+	if purchaseData.ItemID != avatarItem.ID || purchaseData.RemainingTobycoin != 20 {
+		t.Fatalf("unexpected purchase response: %+v", purchaseData)
+	}
+
+	// 5. Duplicate purchase -> 409 ITEM_ALREADY_OWNED
+	rec, env = doJSONRequest(t, router, http.MethodPost, "/api/v1/store/purchase", map[string]string{
+		"item_id": avatarItem.ID.String(),
+	}, token)
+	if rec.Code != http.StatusConflict || env.Error == nil || env.Error.Code != "ITEM_ALREADY_OWNED" {
+		t.Fatalf("expected 409 ITEM_ALREADY_OWNED, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// 6. Check inventory & equip avatar -> reflected in GET /users/me
+	rec, env = doJSONRequest(t, router, http.MethodGet, "/api/v1/users/me/inventory", nil, token)
+	if rec.Code != http.StatusOK || !env.Success {
+		t.Fatalf("expected 200 for /users/me/inventory, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	var invList struct {
+		Items []struct {
+			ItemID    uuid.UUID `json:"item_id"`
+			IsEquiped bool      `json:"is_equiped"`
+		} `json:"items"`
+	}
+	_ = json.Unmarshal(env.Data, &invList)
+	if len(invList.Items) != 1 || invList.Items[0].ItemID != avatarItem.ID || invList.Items[0].IsEquiped {
+		t.Fatalf("unexpected inventory list before equip: %+v", invList.Items)
+	}
+
+	rec, env = doJSONRequest(t, router, http.MethodPatch, "/api/v1/users/me/inventory/"+avatarItem.ID.String()+"/equip", nil, token)
+	if rec.Code != http.StatusOK || !env.Success {
+		t.Fatalf("expected 200 for equip, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	var equipData struct {
+		IsEquiped  bool   `json:"is_equiped"`
+		AvatarPath string `json:"avatar_path"`
+	}
+	_ = json.Unmarshal(env.Data, &equipData)
+	if !equipData.IsEquiped || equipData.AvatarPath != avatarAsset {
+		t.Fatalf("unexpected equip response: %+v", equipData)
+	}
+
+	rec, env = doJSONRequest(t, router, http.MethodGet, "/api/v1/users/me", nil, token)
+	if rec.Code != http.StatusOK || !env.Success {
+		t.Fatalf("expected 200 for /users/me, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	var meData struct {
+		Tobycoin   int    `json:"tobycoin"`
+		AvatarPath string `json:"avatar_path"`
+	}
+	_ = json.Unmarshal(env.Data, &meData)
+	if meData.Tobycoin != 20 || meData.AvatarPath != avatarAsset {
+		t.Fatalf("expected tobycoin=20 and avatar_path=%q in /users/me, got %+v", avatarAsset, meData)
 	}
 }

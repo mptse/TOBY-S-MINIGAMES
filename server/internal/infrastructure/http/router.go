@@ -8,6 +8,9 @@ import (
 	"github.com/gin-gonic/gin"
 	authApp "github.com/toby-minigames/server/internal/modules/auth/application"
 	authHandler "github.com/toby-minigames/server/internal/modules/auth/handler"
+	economyApp "github.com/toby-minigames/server/internal/modules/economy/application"
+	economyHandler "github.com/toby-minigames/server/internal/modules/economy/handler"
+	economyInfra "github.com/toby-minigames/server/internal/modules/economy/infrastructure"
 	gamesApp "github.com/toby-minigames/server/internal/modules/games/application"
 	gamesHandler "github.com/toby-minigames/server/internal/modules/games/handler"
 	gamesInfra "github.com/toby-minigames/server/internal/modules/games/infrastructure"
@@ -53,12 +56,15 @@ func NewRouter(db *gorm.DB, jwtMgr *security.JWTManager, environment string) *gi
 	categoryRepo := gamesInfra.NewPostgresCategoryRepository(db)
 	matchRepo := scoresInfra.NewPostgresMatchHistoryRepository(db)
 	rankingRepo := rankingsInfra.NewPostgresRankingRepository(db)
+	itemRepo := economyInfra.NewPostgresItemRepository(db)
+	inventoryRepo := economyInfra.NewPostgresInventoryRepository(db)
 
 	authSvc := authApp.NewAuthService(playerRepo, jwtMgr)
 	userSvc := usersApp.NewUserService(playerRepo, profileRepo, gameRepo)
 	gameSvc := gamesApp.NewGameService(gameRepo, categoryRepo)
 	scoreSvc := scoresApp.NewScoreService(matchRepo, gameRepo)
 	rankingSvc := rankingsApp.NewRankingService(rankingRepo, gameRepo)
+	economySvc := economyApp.NewEconomyService(itemRepo, inventoryRepo)
 
 	authMW := middleware.AuthRequired(jwtMgr)
 	playerOnlyMW := middleware.PlayerOnly()
@@ -69,6 +75,7 @@ func NewRouter(db *gorm.DB, jwtMgr *security.JWTManager, environment string) *gi
 	gamesHandler.NewGameHandler(gameSvc).RegisterRoutes(v1)
 	scoresHandler.NewScoreHandler(scoreSvc).RegisterRoutes(v1, authMW, playerOnlyMW)
 	rankingsHandler.NewRankingHandler(rankingSvc).RegisterRoutes(v1)
+	economyHandler.NewEconomyHandler(economySvc).RegisterRoutes(v1, authMW, playerOnlyMW)
 
 	return router
 }

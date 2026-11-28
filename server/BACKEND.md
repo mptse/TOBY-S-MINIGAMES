@@ -202,3 +202,26 @@ Todas las respuestas expuestas por los handlers deben utilizar el formato unific
 3. **`GET /api/v1/rankings` y `GET /api/v1/rankings/:slug` (Públicos):**
    - Query params opcionales: `?period=all|daily|weekly&limit=10`.
    - `all` consulta `game_profiles`; `daily`/`weekly` agregan `MAX(score_obtained)` sobre `match_history`.
+
+---
+
+## 10. Contratos de Tienda Virtual e Inventario (`economy`)
+
+1. **`GET /api/v1/store/items` (Pública):**
+   - Query param opcional: `?category=<categoria_slug>`.
+   - Retorna `{ "items": [ { "item_id", "game_id", "item_name", "desc_item", "price", "metadata", "categoria_slug" } ] }` ordenados por `price ASC`.
+2. **`GET /api/v1/users/me/inventory` (Protegido `PlayerOnly`):**
+   - Invitados reciben `403 FORBIDDEN`.
+   - Retorna `{ "items": [ { "inventory_id", "item_id", "item_name", "desc_item", "categoria_slug", "metadata", "is_equiped" } ] }`.
+3. **`POST /api/v1/store/purchase` (Protegido `PlayerOnly`):**
+   - Body: `{ "item_id": "<uuid>" }`.
+   - Ejecuta transacción SQL atómica bloqueando la fila del jugador (`SELECT ... FOR UPDATE`).
+   - Respuesta `201 Created`: `{ "inventory_id", "item_id", "item_name", "remaining_tobycoin": 120 }`.
+   - Códigos de error específicos:
+     - `404 NOT_FOUND`: el ítem no existe.
+     - `409 ITEM_ALREADY_OWNED`: el jugador ya posee este ítem en su inventario.
+     - `409 INSUFFICIENT_FUNDS`: el saldo de `tobycoin` del jugador es menor al precio del ítem.
+4. **`PATCH /api/v1/users/me/inventory/:item_id/equip` (Protegido `PlayerOnly`):**
+   - Path: `item_id` (UUID). Body opcional: `{ "equip": true | false }` (por defecto `true`).
+   - Respuesta `200 OK`: `{ "inventory_id", "item_id", "is_equiped": true, "avatar_path"?: "..." }`.
+   - Si `categoria_slug == "avatar"` y `equip == true`, desmarca otros avatares equipados del jugador y actualiza automáticamente `players.avatar_path` con `metadata.asset_path`.
