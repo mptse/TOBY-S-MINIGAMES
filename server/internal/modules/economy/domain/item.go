@@ -7,6 +7,15 @@ import (
 	"github.com/google/uuid"
 )
 
+// Errores de dominio del modulo economy.
+var (
+	ErrItemNotFound          = errors.New("item not found")
+	ErrPlayerNotFound        = errors.New("player not found")
+	ErrItemAlreadyOwned      = errors.New("item already owned")
+	ErrInsufficientFunds     = errors.New("insufficient tobycoin balance")
+	ErrInventoryItemNotFound = errors.New("inventory item not found")
+)
+
 // Item representa una recompensa o cosmetico adquirible en la tienda virtual.
 type Item struct {
 	ID           uuid.UUID
@@ -24,6 +33,33 @@ type Inventory struct {
 	PlayerID   uuid.UUID
 	ItemID     uuid.UUID
 	IsEquipped bool
+}
+
+// InventoryItem representa un objeto del inventario enriquecido con los metadatos del catalogo.
+type InventoryItem struct {
+	InventoryID  uuid.UUID
+	ItemID       uuid.UUID
+	ItemName     string
+	Description  string
+	CategorySlug string
+	Metadata     map[string]any
+	IsEquipped   bool
+}
+
+// PurchaseResult representa el resultado de una compra atomica en la tienda.
+type PurchaseResult struct {
+	InventoryID       uuid.UUID
+	ItemID            uuid.UUID
+	ItemName          string
+	RemainingTobycoin int
+}
+
+// EquipResult representa el resultado de equipar o desequipar un objeto del inventario.
+type EquipResult struct {
+	InventoryID uuid.UUID
+	ItemID      uuid.UUID
+	IsEquipped  bool
+	AvatarPath  string
 }
 
 // NewItem crea y valida una nueva entidad Item de tienda.

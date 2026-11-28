@@ -7,12 +7,14 @@ import (
 
 // Codigos estandar de error expuestos en las respuestas JSON.
 const (
-	CodeValidation   = "VALIDATION_ERROR"
-	CodeUnauthorized = "UNAUTHORIZED"
-	CodeForbidden    = "FORBIDDEN"
-	CodeNotFound     = "NOT_FOUND"
-	CodeConflict     = "CONFLICT"
-	CodeInternal     = "INTERNAL_ERROR"
+	CodeValidation        = "VALIDATION_ERROR"
+	CodeUnauthorized      = "UNAUTHORIZED"
+	CodeForbidden         = "FORBIDDEN"
+	CodeNotFound          = "NOT_FOUND"
+	CodeConflict          = "CONFLICT"
+	CodeInsufficientFunds = "INSUFFICIENT_FUNDS"
+	CodeItemAlreadyOwned  = "ITEM_ALREADY_OWNED"
+	CodeInternal          = "INTERNAL_ERROR"
 )
 
 // AppError representa un error estructurado de aplicacion mapeable a HTTP.
@@ -69,6 +71,15 @@ func NotFound(message string) *AppError {
 func Conflict(message string) *AppError {
 	return &AppError{
 		Code:       CodeConflict,
+		Message:    message,
+		HTTPStatus: http.StatusConflict,
+	}
+}
+
+// ConflictWithCode crea un error HTTP 409 con un codigo de dominio especifico.
+func ConflictWithCode(code, message string) *AppError {
+	return &AppError{
+		Code:       code,
 		Message:    message,
 		HTTPStatus: http.StatusConflict,
 	}
