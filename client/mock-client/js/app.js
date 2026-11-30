@@ -21,6 +21,14 @@ function renderResponse(result) {
 
   const d = result.data?.data;
   if (result.ok && d) {
+    if (d.player) {
+      updateIdentityDisplay(d.player);
+    } else if (d.guest) {
+      updateIdentityDisplay(d.guest);
+    } else if (d.nickname && d.role) {
+      updateIdentityDisplay(d);
+    }
+
     if (typeof d.tobycoin === "number") {
       updateBalanceDisplay(d.tobycoin);
     } else if (typeof d.total_tobycoin === "number") {
@@ -33,6 +41,39 @@ function renderResponse(result) {
   }
 }
 
+function updateIdentityDisplay(identity) {
+  const el = document.getElementById("identity-preview");
+  if (!el) return;
+  if (!identity) {
+    el.textContent = "Ninguna";
+    return;
+  }
+  const display = identity.display_name || identity.nickname || "—";
+  const handle = identity.nickname ? `@${identity.nickname}` : "";
+  const role = identity.role ? `[${identity.role}]` : "";
+  el.textContent = `${display} ${handle} ${role}`.trim();
+}
+
+function renderRankingsPreview(entries) {
+  const container = document.getElementById("rankings-preview");
+  if (!container) return;
+  container.innerHTML = "";
+  if (!Array.isArray(entries) || entries.length === 0) {
+    container.innerHTML = "<p class=\"muted\">Sin entradas en el ranking.</p>";
+    return;
+  }
+  entries.forEach((entry) => {
+    const card = document.createElement("div");
+    card.className = "game-card";
+    const display = entry.display_name || entry.nickname;
+    card.innerHTML = `
+      <strong>#${entry.rank} — ${display}</strong>
+      <small>@${entry.nickname} | Score: ${entry.score}</small>
+    `;
+    container.appendChild(card);
+  });
+}
+
 function updateBalanceDisplay(amount) {
   const el = document.getElementById("store-balance");
   if (el) {
@@ -43,6 +84,7 @@ function updateBalanceDisplay(amount) {
 document.getElementById("btn-clear-token").addEventListener("click", () => {
   setToken("");
   updateTokenPreview();
+  updateIdentityDisplay(null);
 });
 
 document.getElementById("btn-health").addEventListener("click", async () => {
@@ -221,6 +263,9 @@ document.getElementById("form-global-rankings").addEventListener("submit", async
   const limit = fd.get("limit") || "10";
   const res = await apiRequest("GET", `/rankings?period=${encodeURIComponent(period)}&limit=${encodeURIComponent(limit)}`);
   renderResponse(res);
+  if (res.ok && res.data?.data?.rankings) {
+    renderRankingsPreview(res.data.data.rankings);
+  }
 });
 
 document.getElementById("form-game-rankings").addEventListener("submit", async (e) => {
@@ -231,6 +276,9 @@ document.getElementById("form-game-rankings").addEventListener("submit", async (
   const limit = fd.get("limit") || "10";
   const res = await apiRequest("GET", `/rankings/${slug}?period=${encodeURIComponent(period)}&limit=${encodeURIComponent(limit)}`);
   renderResponse(res);
+  if (res.ok && res.data?.data?.rankings) {
+    renderRankingsPreview(res.data.data.rankings);
+  }
 });
 
 async function refreshBalance() {
