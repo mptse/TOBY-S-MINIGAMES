@@ -225,3 +225,18 @@ Todas las respuestas expuestas por los handlers deben utilizar el formato unific
    - Path: `item_id` (UUID). Body opcional: `{ "equip": true | false }` (por defecto `true`).
    - Respuesta `200 OK`: `{ "inventory_id", "item_id", "is_equiped": true, "avatar_path"?: "..." }`.
    - Si `categoria_slug == "avatar"` y `equip == true`, desmarca otros avatares equipados del jugador y actualiza automáticamente `players.avatar_path` con `metadata.asset_path`.
+
+---
+
+## 11. Contratos de Identidad, Sanitización y Protección de Guests (`auth` / `users`)
+
+1. **Separación `display_name` vs `nickname` canónico:**
+   - Todo nombre recibido en `POST /api/v1/auth/register`, `PATCH /api/v1/users/me` y `POST /api/v1/auth/guest` pasa por normalización Unicode (`NFKC`), limpieza de caracteres de control/invisibles, colapso de espacios y prohibición explícita de `#`.
+   - **`display_name`:** conserva las mayúsculas, minúsculas y tildes válidas del jugador.
+   - **`nickname`:** versión canónica (sin diacríticos, en minúsculas y con separadores normalizados) sujeta a índice `UNIQUE` en `players`.
+   - Los prefijos canónicos `invitado_` y `guest_` están reservados exclusivamente para sesiones de invitados (`400 VALIDATION_ERROR` si un registrado intenta usarlos).
+2. **Sesiones `guest` (`POST /api/v1/auth/guest`):**
+   - Si se envía `nickname`, se valida su forma canónica contra `players`; si coincide con un jugador registrado, responde `409 CONFLICT`.
+   - Si está libre, el servidor añade un discriminador efímero (`#xxxx`) al `nickname` y al `display_name` (o genera `Invitado_xxxx` / `invitado_xxxx` si viene vacío) y expone ambos en el JWT (`TokenClaims.Nickname` y `TokenClaims.DisplayName`).
+3. **Actualización de perfil (`PATCH /api/v1/users/me`):**
+   - Cambiar solo el estilo del propio nombre (mismo `nickname` canónico) se permite sin conflicto; intentar usar el `nickname` canónico de otro jugador responde `409 CONFLICT`.
