@@ -10,9 +10,10 @@ import (
 
 // TokenClaims define los claims personalizados incluidos en los tokens JWT.
 type TokenClaims struct {
-	Role     string `json:"role"`
-	IsGuest  bool   `json:"is_guest"`
-	Nickname string `json:"nickname,omitempty"`
+	Role        string `json:"role"`
+	IsGuest     bool   `json:"is_guest"`
+	Nickname    string `json:"nickname,omitempty"`
+	DisplayName string `json:"display_name,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -38,20 +39,21 @@ func NewJWTManager(secret string, expirationHours int) (*JWTManager, error) {
 
 // GeneratePlayerToken emite un JWT para un jugador registrado.
 func (m *JWTManager) GeneratePlayerToken(playerID, role string) (string, error) {
-	return m.generate(playerID, role, false, "")
+	return m.generate(playerID, role, false, "", "")
 }
 
 // GenerateGuestToken emite un JWT temporal para un jugador invitado sin persistencia en BD.
-func (m *JWTManager) GenerateGuestToken(guestID, nickname string) (string, error) {
-	return m.generate(guestID, "guest", true, nickname)
+func (m *JWTManager) GenerateGuestToken(guestID, nickname, displayName string) (string, error) {
+	return m.generate(guestID, "guest", true, nickname, displayName)
 }
 
-func (m *JWTManager) generate(subject, role string, isGuest bool, nickname string) (string, error) {
+func (m *JWTManager) generate(subject, role string, isGuest bool, nickname, displayName string) (string, error) {
 	now := time.Now().UTC()
 	claims := TokenClaims{
-		Role:     role,
-		IsGuest:  isGuest,
-		Nickname: nickname,
+		Role:        role,
+		IsGuest:     isGuest,
+		Nickname:    nickname,
+		DisplayName: displayName,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   subject,
 			IssuedAt:  jwt.NewNumericDate(now),

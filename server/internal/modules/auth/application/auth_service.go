@@ -28,23 +28,31 @@ func NewAuthService(playerRepo usersDomain.PlayerRepository, jwtMgr *security.JW
 
 // GuestSession representa los datos efimeros de una sesion de invitado.
 type GuestSession struct {
-	GuestID  string
-	Nickname string
-	Role     string
+	GuestID     string
+	Nickname    string
+	DisplayName string
+	Role        string
 }
 
-// Register registra un nuevo jugador, valida unicidad de correo y retorna JWT + jugador.
+// Register registra un nuevo jugador, valida unicidad de correo y nickname canonico, y retorna JWT + jugador.
 func (s *AuthService) Register(ctx context.Context, email, password, nickname string) (string, *usersDomain.Player, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
-	nickname = strings.TrimSpace(nickname)
 
-	if email == "" || !strings.Contains(email, "@") || len(password) < 6 || nickname == "" {
+	if email == "" || !strings.Contains(email, "@") || len(password) < 6 {
 		return "", nil, appErrors.Validation("invalid registration fields", map[string]string{
-			"requirements": "valid email, password >= 6 chars, and non-empty nickname are required",
+			"requirements": "valid email, password >= 6 chars, and valid nickname are required",
 		})
 	}
 
-	_, err := s.playerRepo.FindByEmail(ctx, email)
+	displayName, canonicalName, err := usersDomain.NormalizePlayerName(nickname)
+	if err != nil {
+		return "", nil, appErrors.Validation(err.Error(), nil)
+	}
+	if err := usersDomain.ValidateRegisteredCanonical(canonicalName); err != nil {
+		return "", nil, appErrors.Validation(err.Error(), nil)
+	}
+
+	_, err = s.playerRepo.FindByEmail(ctx, email)
 	if err == nil {
 		return "", nil, appErrors.Conflict("email is already registered")
 	}
@@ -52,17 +60,28 @@ func (s *AuthService) Register(ctx context.Context, email, password, nickname st
 		return "", nil, appErrors.Internal("failed to verify email availability")
 	}
 
+	exists, err := s.playerRepo.ExistsByNickname(ctx, canonicalName)
+	if err != nil {
+		return "", nil, appErrors.Internal("failed to verify nickname availability")
+	}
+	if exists {
+		return "", nil, appErrors.Conflict("nickname is already taken")
+	}
+
 	hash, err := security.HashPassword(password)
 	if err != nil {
 		return "", nil, appErrors.Internal("failed to process password")
 	}
 
-	player, err := usersDomain.NewPlayer(email, hash, nickname)
+	player, err := usersDomain.NewPlayer(email, hash, displayName)
 	if err != nil {
 		return "", nil, appErrors.Validation(err.Error(), nil)
 	}
 
 	if err := s.playerRepo.Create(ctx, player); err != nil {
+		if errors.Is(err, usersDomain.ErrNicknameTaken) {
+			return "", nil, appErrors.Conflict("nickname is already taken")
+		}
 		return "", nil, appErrors.Internal("failed to create player account")
 	}
 
@@ -101,24 +120,46 @@ func (s *AuthService) Login(ctx context.Context, email, password string) (string
 	return token, player, nil
 }
 
-// Guest emite un JWT temporal para un jugador invitado sin persistir en PostgreSQL.
-func (s *AuthService) Guest(nickname string) (string, *GuestSession, error) {
-	nickname = strings.TrimSpace(nickname)
+// Guest emite un JWT temporal para un jugador invitado sin persistir en PostgreSQL,
+// validando que no suplante el nombre canonico de un jugador registrado.
+func (s *AuthService) Guest(ctx context.Context, nickname string) (string, *GuestSession, error) {
 	guestUUID := uuid.New()
-	if nickname == "" {
-		suffix := guestUUID.ID()%9000 + 1000
-		nickname = fmt.Sprintf("Invitado_%d", suffix)
+	tag := strings.ReplaceAll(guestUUID.String(), "-", "")[:4]
+
+	var displayName string
+	var canonicalName string
+
+	if strings.TrimSpace(nickname) == "" {
+		displayName = fmt.Sprintf("Invitado_%s", tag)
+		canonicalName = fmt.Sprintf("invitado_%s", tag)
+	} else {
+		cleanDisplay, baseCanonical, err := usersDomain.NormalizePlayerName(nickname)
+		if err != nil {
+			return "", nil, appErrors.Validation(err.Error(), nil)
+		}
+
+		exists, err := s.playerRepo.ExistsByNickname(ctx, baseCanonical)
+		if err != nil {
+			return "", nil, appErrors.Internal("failed to verify nickname availability")
+		}
+		if exists {
+			return "", nil, appErrors.Conflict("nickname is already taken by a registered player")
+		}
+
+		displayName = fmt.Sprintf("%s#%s", cleanDisplay, tag)
+		canonicalName = fmt.Sprintf("%s#%s", baseCanonical, tag)
 	}
 
 	guestID := guestUUID.String()
-	token, err := s.jwtMgr.GenerateGuestToken(guestID, nickname)
+	token, err := s.jwtMgr.GenerateGuestToken(guestID, canonicalName, displayName)
 	if err != nil {
 		return "", nil, appErrors.Internal("failed to generate guest token")
 	}
 
 	return token, &GuestSession{
-		GuestID:  guestID,
-		Nickname: nickname,
-		Role:     "guest",
+		GuestID:     guestID,
+		Nickname:    canonicalName,
+		DisplayName: displayName,
+		Role:        "guest",
 	}, nil
 }

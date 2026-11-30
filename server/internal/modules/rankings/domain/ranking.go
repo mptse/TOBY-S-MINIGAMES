@@ -33,9 +33,10 @@ func ParsePeriod(raw string) (Period, error) {
 
 // RankingEntry representa una fila ordenada en la tabla de clasificacion.
 type RankingEntry struct {
-	Rank       int
-	PlayerID   uuid.UUID
-	Nickname   string
-	AvatarPath string
-	Score      int
+	Rank        int
+	PlayerID    uuid.UUID
+	Nickname    string
+	DisplayName string
+	AvatarPath  string
+	Score       int
 }

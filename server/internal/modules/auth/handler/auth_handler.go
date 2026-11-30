@@ -78,7 +78,7 @@ func (h *AuthHandler) Guest(c *gin.Context) {
 		return
 	}
 
-	token, guest, err := h.service.Guest(req.Nickname)
+	token, guest, err := h.service.Guest(c.Request.Context(), req.Nickname)
 	if err != nil {
 		response.Error(c, err)
 		return
@@ -87,9 +87,10 @@ func (h *AuthHandler) Guest(c *gin.Context) {
 	response.Success(c, http.StatusCreated, gin.H{
 		"token": token,
 		"guest": gin.H{
-			"guest_id": guest.GuestID,
-			"nickname": guest.Nickname,
-			"role":     guest.Role,
+			"guest_id":     guest.GuestID,
+			"nickname":     guest.Nickname,
+			"display_name": guest.DisplayName,
+			"role":         guest.Role,
 		},
 	}, "Guest session created successfully")
 }

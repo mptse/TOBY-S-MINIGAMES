@@ -43,7 +43,7 @@ func TestJWTManager_GuestToken(t *testing.T) {
 		t.Fatalf("unexpected error creating JWTManager: %v", err)
 	}
 
-	guestToken, err := mgr.GenerateGuestToken("guest-uuid-1", "Invitado_1234")
+	guestToken, err := mgr.GenerateGuestToken("guest-uuid-1", "invitado_1234", "Invitado_1234")
 	if err != nil {
 		t.Fatalf("unexpected error generating guest token: %v", err)
 	}
@@ -52,7 +52,7 @@ func TestJWTManager_GuestToken(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed verifying guest token: %v", err)
 	}
-	if !guestClaims.IsGuest || guestClaims.Role != "guest" || guestClaims.Nickname != "Invitado_1234" {
+	if !guestClaims.IsGuest || guestClaims.Role != "guest" || guestClaims.Nickname != "invitado_1234" || guestClaims.DisplayName != "Invitado_1234" {
 		t.Errorf("unexpected guest claims: %+v", guestClaims)
 	}
 }

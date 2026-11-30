@@ -25,24 +25,26 @@ type GuestRequest struct {
 
 // PlayerSummaryResponse representa el resumen publico del jugador tras autenticar.
 type PlayerSummaryResponse struct {
-	PlayerID   uuid.UUID `json:"player_id"`
-	Email      string    `json:"email"`
-	Nickname   string    `json:"nickname"`
-	Role       string    `json:"role"`
-	Exp        int       `json:"exp"`
-	Tobycoin   int       `json:"tobycoin"`
-	AvatarPath string    `json:"avatar_path"`
+	PlayerID    uuid.UUID `json:"player_id"`
+	Email       string    `json:"email"`
+	Nickname    string    `json:"nickname"`
+	DisplayName string    `json:"display_name"`
+	Role        string    `json:"role"`
+	Exp         int       `json:"exp"`
+	Tobycoin    int       `json:"tobycoin"`
+	AvatarPath  string    `json:"avatar_path"`
 }
 
 // FromDomainPlayerSummary convierte una entidad Player de dominio a su DTO de respuesta.
 func FromDomainPlayerSummary(p *usersDomain.Player) PlayerSummaryResponse {
 	return PlayerSummaryResponse{
-		PlayerID:   p.ID,
-		Email:      p.Email,
-		Nickname:   p.Nickname,
-		Role:       string(p.Role),
-		Exp:        p.Exp,
-		Tobycoin:   p.Tobycoin,
-		AvatarPath: p.AvatarPath,
+		PlayerID:    p.ID,
+		Email:       p.Email,
+		Nickname:    p.Nickname,
+		DisplayName: p.DisplayName,
+		Role:        string(p.Role),
+		Exp:         p.Exp,
+		Tobycoin:    p.Tobycoin,
+		AvatarPath:  p.AvatarPath,
 	}
 }
