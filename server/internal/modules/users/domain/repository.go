@@ -10,6 +10,7 @@ import (
 // Errores de dominio para repositorios del modulo users.
 var (
 	ErrPlayerNotFound      = errors.New("player not found")
+	ErrNicknameTaken       = errors.New("nickname is already taken")
 	ErrGameProfileNotFound = errors.New("game profile not found")
 )
 
@@ -18,6 +19,7 @@ type PlayerRepository interface {
 	Create(ctx context.Context, player *Player) error
 	FindByID(ctx context.Context, id uuid.UUID) (*Player, error)
 	FindByEmail(ctx context.Context, email string) (*Player, error)
+	ExistsByNickname(ctx context.Context, canonicalNickname string) (bool, error)
 	Update(ctx context.Context, player *Player) error
 }
 

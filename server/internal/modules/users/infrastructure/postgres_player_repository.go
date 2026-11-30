@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/toby-minigames/server/internal/modules/users/domain"
 	"gorm.io/gorm"
 )
@@ -24,6 +26,9 @@ func NewPostgresPlayerRepository(db *gorm.DB) *PostgresPlayerRepository {
 func (r *PostgresPlayerRepository) Create(ctx context.Context, player *domain.Player) error {
 	model := FromDomainPlayer(player)
 	if err := r.db.WithContext(ctx).Create(model).Error; err != nil {
+		if isNicknameUniqueViolation(err) {
+			return fmt.Errorf("%w: %v", domain.ErrNicknameTaken, err)
+		}
 		return fmt.Errorf("failed to create player: %w", err)
 	}
 	return nil
@@ -53,11 +58,37 @@ func (r *PostgresPlayerRepository) FindByEmail(ctx context.Context, email string
 	return model.ToDomain(), nil
 }
 
+// ExistsByNickname verifica si ya existe un jugador registrado con el nickname canonico indicado.
+func (r *PostgresPlayerRepository) ExistsByNickname(ctx context.Context, canonicalNickname string) (bool, error) {
+	var count int64
+	if err := r.db.WithContext(ctx).
+		Model(&PlayerModel{}).
+		Where("nickname = ?", canonicalNickname).
+		Count(&count).Error; err != nil {
+		return false, fmt.Errorf("failed to check nickname availability: %w", err)
+	}
+	return count > 0, nil
+}
+
 // Update persiste los cambios de un jugador existente.
 func (r *PostgresPlayerRepository) Update(ctx context.Context, player *domain.Player) error {
 	model := FromDomainPlayer(player)
 	if err := r.db.WithContext(ctx).Save(model).Error; err != nil {
+		if isNicknameUniqueViolation(err) {
+			return fmt.Errorf("%w: %v", domain.ErrNicknameTaken, err)
+		}
 		return fmt.Errorf("failed to update player: %w", err)
 	}
 	return nil
+}
+
+func isNicknameUniqueViolation(err error) bool {
+	if errors.Is(err, gorm.ErrDuplicatedKey) && strings.Contains(err.Error(), "nickname") {
+		return true
+	}
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		return strings.Contains(pgErr.ConstraintName, "nickname") || strings.Contains(pgErr.Detail, "nickname")
+	}
+	return false
 }

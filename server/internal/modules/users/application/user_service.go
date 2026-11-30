@@ -51,11 +51,24 @@ func (s *UserService) UpdateProfile(ctx context.Context, playerID uuid.UUID, nic
 	}
 
 	if nickname != nil {
-		trimmed := strings.TrimSpace(*nickname)
-		if trimmed == "" {
-			return nil, appErrors.Validation("nickname cannot be empty", nil)
+		displayName, canonicalName, err := usersDomain.NormalizePlayerName(*nickname)
+		if err != nil {
+			return nil, appErrors.Validation(err.Error(), nil)
 		}
-		player.Nickname = trimmed
+		if err := usersDomain.ValidateRegisteredCanonical(canonicalName); err != nil {
+			return nil, appErrors.Validation(err.Error(), nil)
+		}
+		if canonicalName != player.Nickname {
+			exists, err := s.playerRepo.ExistsByNickname(ctx, canonicalName)
+			if err != nil {
+				return nil, appErrors.Internal("failed to verify nickname availability")
+			}
+			if exists {
+				return nil, appErrors.Conflict("nickname is already taken")
+			}
+		}
+		player.Nickname = canonicalName
+		player.DisplayName = displayName
 	}
 
 	if bio != nil {
@@ -72,6 +85,9 @@ func (s *UserService) UpdateProfile(ctx context.Context, playerID uuid.UUID, nic
 	}
 
 	if err := s.playerRepo.Update(ctx, player); err != nil {
+		if errors.Is(err, usersDomain.ErrNicknameTaken) {
+			return nil, appErrors.Conflict("nickname is already taken")
+		}
 		return nil, appErrors.Internal("failed to update player profile")
 	}
 

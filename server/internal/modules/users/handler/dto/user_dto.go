@@ -16,14 +16,15 @@ type UpdateMeRequest struct {
 
 // PlayerResponse representa la vista completa del perfil del jugador autenticado.
 type PlayerResponse struct {
-	PlayerID   uuid.UUID `json:"player_id"`
-	Email      string    `json:"email"`
-	Nickname   string    `json:"nickname"`
-	Bio        *string   `json:"bio"`
-	Role       string    `json:"role"`
-	Exp        int       `json:"exp"`
-	Tobycoin   int       `json:"tobycoin"`
-	AvatarPath string    `json:"avatar_path"`
+	PlayerID    uuid.UUID `json:"player_id"`
+	Email       string    `json:"email"`
+	Nickname    string    `json:"nickname"`
+	DisplayName string    `json:"display_name"`
+	Bio         *string   `json:"bio"`
+	Role        string    `json:"role"`
+	Exp         int       `json:"exp"`
+	Tobycoin    int       `json:"tobycoin"`
+	AvatarPath  string    `json:"avatar_path"`
 }
 
 // GameProfileResponse representa el subperfil de un jugador para un minijuego.
@@ -39,14 +40,15 @@ type GameProfileResponse struct {
 // FromDomainPlayer convierte una entidad Player de dominio en su DTO de respuesta.
 func FromDomainPlayer(p *usersDomain.Player) PlayerResponse {
 	return PlayerResponse{
-		PlayerID:   p.ID,
-		Email:      p.Email,
-		Nickname:   p.Nickname,
-		Bio:        p.Bio,
-		Role:       string(p.Role),
-		Exp:        p.Exp,
-		Tobycoin:   p.Tobycoin,
-		AvatarPath: p.AvatarPath,
+		PlayerID:    p.ID,
+		Email:       p.Email,
+		Nickname:    p.Nickname,
+		DisplayName: p.DisplayName,
+		Bio:         p.Bio,
+		Role:        string(p.Role),
+		Exp:         p.Exp,
+		Tobycoin:    p.Tobycoin,
+		AvatarPath:  p.AvatarPath,
 	}
 }
 
