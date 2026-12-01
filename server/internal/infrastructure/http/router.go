@@ -34,17 +34,26 @@ import (
 	"github.com/toby-minigames/server/internal/shared/middleware"
 	"github.com/toby-minigames/server/internal/shared/response"
 	"github.com/toby-minigames/server/internal/shared/security"
+	"github.com/toby-minigames/server/internal/shared/storage"
 	"gorm.io/gorm"
 )
 
-// NewRouter construye y configura el motor HTTP Gin con todas las rutas /api/v1.
+// NewRouter construye y configura el motor HTTP Gin sin almacenamiento de archivos externo.
 func NewRouter(db *gorm.DB, jwtMgr *security.JWTManager, environment string) *gin.Engine {
+	return NewRouterWithStorage(db, jwtMgr, environment, nil, "")
+}
+
+// NewRouterWithStorage construye el motor HTTP Gin inyectando el servicio de almacenamiento BlobStorage.
+func NewRouterWithStorage(db *gorm.DB, jwtMgr *security.JWTManager, environment string, blobStorage storage.BlobStorage, localUploadDir string) *gin.Engine {
 	if environment != "development" {
 		gin.SetMode(gin.ReleaseMode)
 	}
 
 	router := gin.New()
 	router.Use(gin.Logger(), gin.Recovery(), middleware.CORS())
+	if localUploadDir != "" {
+		router.Static("/uploads", localUploadDir)
+	}
 
 	router.GET("/health", func(c *gin.Context) {
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
@@ -86,10 +95,18 @@ func NewRouter(db *gorm.DB, jwtMgr *security.JWTManager, environment string) *gi
 	uh := usersHandler.NewUserHandler(userSvc)
 	uh.RegisterRoutes(v1, authMW, playerOnlyMW)
 	uh.RegisterAdminRoutes(v1, authMW, adminOnlyMW)
+	if blobStorage != nil {
+		avatarSvc := usersApp.NewAvatarService(playerRepo, blobStorage)
+		usersHandler.NewAvatarHandler(avatarSvc).RegisterRoutes(v1, authMW, playerOnlyMW)
+	}
 
 	gh := gamesHandler.NewGameHandler(gameSvc)
 	gh.RegisterRoutes(v1)
 	gh.RegisterAdminRoutes(v1, authMW, adminOnlyMW)
+	if blobStorage != nil {
+		gameAssetsSvc := gamesApp.NewGameAssetsService(gameRepo, blobStorage)
+		gamesHandler.NewGameAssetsHandler(gameAssetsSvc).RegisterAdminRoutes(v1, authMW, adminOnlyMW)
+	}
 
 	scoresHandler.NewScoreHandler(scoreSvc).RegisterRoutes(v1, authMW, playerOnlyMW)
 	rankingsHandler.NewRankingHandler(rankingSvc).RegisterRoutes(v1)

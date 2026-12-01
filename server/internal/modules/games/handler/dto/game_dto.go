@@ -23,12 +23,13 @@ type UpdateGameRequest struct {
 
 // GameSummaryResponse representa la vista resumida de un minijuego en el catalogo.
 type GameSummaryResponse struct {
-	GameID        int    `json:"game_id"`
-	Name          string `json:"name"`
-	NameSlug      string `json:"name_slug"`
-	Description   string `json:"description"`
-	ThumbnailSlug string `json:"thumbnail_slug"`
-	IsActive      bool   `json:"is_active"`
+	GameID        int     `json:"game_id"`
+	Name          string  `json:"name"`
+	NameSlug      string  `json:"name_slug"`
+	Description   string  `json:"description"`
+	ThumbnailSlug string  `json:"thumbnail_slug"`
+	BundleURL     *string `json:"bundle_url,omitempty"`
+	IsActive      bool    `json:"is_active"`
 }
 
 // CategoryResponse representa la vista publica de una categoria.
@@ -46,6 +47,7 @@ type GameDetailResponse struct {
 	NameSlug      string             `json:"name_slug"`
 	Description   string             `json:"description"`
 	ThumbnailSlug string             `json:"thumbnail_slug"`
+	BundleURL     *string            `json:"bundle_url,omitempty"`
 	IsActive      bool               `json:"is_active"`
 	Categories    []CategoryResponse `json:"categories"`
 }
@@ -58,6 +60,7 @@ func FromDomainGameSummary(g *gamesDomain.Game) GameSummaryResponse {
 		NameSlug:      g.Slug,
 		Description:   g.Description,
 		ThumbnailSlug: g.ThumbnailSlug,
+		BundleURL:     g.BundleURL,
 		IsActive:      g.IsActive,
 	}
 }
@@ -85,6 +88,7 @@ func FromDomainGameDetail(g *gamesDomain.Game) GameDetailResponse {
 		NameSlug:      g.Slug,
 		Description:   g.Description,
 		ThumbnailSlug: g.ThumbnailSlug,
+		BundleURL:     g.BundleURL,
 		IsActive:      g.IsActive,
 		Categories:    categories,
 	}

@@ -96,6 +96,7 @@ func (r *PostgresGameRepository) Update(ctx context.Context, game *domain.Game) 
 			"name":           game.Name,
 			"description":    game.Description,
 			"thumbnail_slug": game.ThumbnailSlug,
+			"bundle_url":     game.BundleURL,
 			"is_active":      game.IsActive,
 		})
 	if res.Error != nil {

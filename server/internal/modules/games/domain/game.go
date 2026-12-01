@@ -21,6 +21,7 @@ type Game struct {
 	Slug          string
 	Description   string
 	ThumbnailSlug string
+	BundleURL     *string
 	IsActive      bool
 	CreatedAt     time.Time
 	Categories    []Category

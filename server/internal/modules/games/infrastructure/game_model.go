@@ -10,7 +10,8 @@ type GameModel struct {
 	Name          string          `gorm:"column:name;type:varchar(150);not null"`
 	NameSlug      string          `gorm:"column:name_slug;type:varchar(150);uniqueIndex;not null"`
 	Description   string          `gorm:"column:description;type:varchar(1000);not null"`
-	ThumbnailSlug string          `gorm:"column:thumbnail_slug;type:varchar(255);not null"`
+	ThumbnailSlug string          `gorm:"column:thumbnail_slug;type:varchar(500);not null"`
+	BundleURL     *string         `gorm:"column:bundle_url;type:varchar(500)"`
 	IsActive      bool            `gorm:"column:is_active;not null;default:true"`
 	CreateAt      time.Time       `gorm:"column:create_at;type:timestamptz;not null"`
 	Categories    []CategoryModel `gorm:"many2many:game_categories;joinForeignKey:game_id;joinReferences:category_id"`

@@ -2,13 +2,17 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
+	"strings"
 	"time"
 
 	"github.com/toby-minigames/server/internal/infrastructure/config"
 	httpserver "github.com/toby-minigames/server/internal/infrastructure/http"
 	"github.com/toby-minigames/server/internal/shared/database"
 	"github.com/toby-minigames/server/internal/shared/security"
+	"github.com/toby-minigames/server/internal/shared/storage"
+	localstorage "github.com/toby-minigames/server/internal/shared/storage/local"
 )
 
 func main() {
@@ -40,10 +44,38 @@ func main() {
 		log.Fatalf("[FATAL] Failed to initialize JWT manager: %v", err)
 	}
 
-	router := httpserver.NewRouter(db, jwtMgr, cfg.Environment)
+	blobStorage, localUploadDir, err := initStorage(cfg)
+	if err != nil {
+		log.Fatalf("[FATAL] Failed to initialize storage: %v", err)
+	}
+
+	router := httpserver.NewRouterWithStorage(db, jwtMgr, cfg.Environment, blobStorage, localUploadDir)
 	log.Printf("[OK] HTTP server listening on :%s", cfg.Port)
 
 	if err := router.Run(":" + cfg.Port); err != nil {
 		log.Fatalf("[FATAL] Server terminated with error: %v", err)
+	}
+}
+
+func initStorage(cfg *config.Config) (storage.BlobStorage, string, error) {
+	switch strings.ToLower(strings.TrimSpace(cfg.StorageDriver)) {
+	case "", "local":
+		store, err := localstorage.New(cfg.StorageLocalDir, cfg.StoragePublicURL)
+		if err != nil {
+			return nil, "", err
+		}
+		dir := cfg.StorageLocalDir
+		if strings.TrimSpace(dir) == "" {
+			dir = localstorage.DefaultBaseDir
+		}
+		return store, dir, nil
+	case "upstash":
+		store, err := storage.NewUpstashStorage(cfg.UpstashBlobToken)
+		if err != nil {
+			return nil, "", err
+		}
+		return store, "", nil
+	default:
+		return nil, "", fmt.Errorf("unsupported STORAGE_DRIVER: %s", cfg.StorageDriver)
 	}
 }

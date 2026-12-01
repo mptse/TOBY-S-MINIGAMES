@@ -1,0 +1,3 @@
+ALTER TABLE games
+    ALTER COLUMN thumbnail_slug TYPE VARCHAR(500),
+    ADD COLUMN IF NOT EXISTS bundle_url VARCHAR(500);
