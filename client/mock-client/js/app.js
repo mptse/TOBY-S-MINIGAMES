@@ -371,5 +371,88 @@ document.getElementById("form-store-items").addEventListener("submit", async (e)
 });
 document.getElementById("btn-load-inventory").addEventListener("click", loadInventory);
 
+document.getElementById("form-list-reviews").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const slug = encodeURIComponent(new FormData(e.target).get("slug").toString().trim());
+  const res = await apiRequest("GET", `/games/${slug}/reviews`);
+  renderResponse(res);
+});
+
+document.getElementById("form-create-review").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const slug = encodeURIComponent(fd.get("slug").toString().trim());
+  const res = await apiRequest(
+    "POST",
+    `/games/${slug}/reviews`,
+    { rating: Number(fd.get("rating")), comment: fd.get("comment") },
+    true
+  );
+  renderResponse(res);
+});
+
+document.getElementById("form-create-report").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const gameSlug = fd.get("game_slug")?.toString().trim();
+  const payload = { description: fd.get("description") };
+  if (gameSlug) payload.game_slug = gameSlug;
+  const res = await apiRequest("POST", "/reports", payload, true);
+  renderResponse(res);
+});
+
+document.getElementById("btn-my-reports").addEventListener("click", async () => {
+  const res = await apiRequest("GET", "/users/me/reports", null, true);
+  renderResponse(res);
+});
+
+document.getElementById("form-admin-reports").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const status = new FormData(e.target).get("status")?.toString() || "";
+  const qs = status ? `?status=${encodeURIComponent(status)}` : "";
+  const res = await apiRequest("GET", `/admin/reports${qs}`, null, true);
+  renderResponse(res);
+});
+
+document.getElementById("form-admin-report-status").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const id = encodeURIComponent(fd.get("report_id").toString().trim());
+  const res = await apiRequest("PATCH", `/admin/reports/${id}/status`, { status: fd.get("status") }, true);
+  renderResponse(res);
+});
+
+document.getElementById("form-admin-delete-review").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const id = encodeURIComponent(new FormData(e.target).get("review_id").toString().trim());
+  const res = await apiRequest("DELETE", `/admin/reviews/${id}`, null, true);
+  renderResponse(res);
+});
+
+document.getElementById("form-admin-player-role").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const id = encodeURIComponent(fd.get("player_id").toString().trim());
+  const res = await apiRequest("PATCH", `/admin/players/${id}/role`, { role: fd.get("role") }, true);
+  renderResponse(res);
+});
+
+document.getElementById("form-admin-create-game").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const res = await apiRequest(
+    "POST",
+    "/admin/games",
+    {
+      name: fd.get("name"),
+      name_slug: fd.get("name_slug"),
+      description: fd.get("description"),
+      thumbnail_slug: fd.get("thumbnail_slug"),
+    },
+    true
+  );
+  renderResponse(res);
+});
+
 updateTokenPreview();
 loadCatalogCategories();

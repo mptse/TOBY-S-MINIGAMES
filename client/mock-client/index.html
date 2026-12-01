@@ -184,6 +184,96 @@
           <div id="inventory-grid" class="games-grid"></div>
         </div>
       </section>
+
+      <!-- Módulo RESEÑAS -->
+      <section class="module-group">
+        <h2>7. Reseñas (<code>/reviews</code>)</h2>
+
+        <form id="form-list-reviews" class="card">
+          <h3>GET /games/:slug/reviews</h3>
+          <input name="slug" type="text" placeholder="slug del juego (ej. trivia)" value="trivia" required />
+          <button type="submit">Listar Reseñas</button>
+        </form>
+
+        <form id="form-create-review" class="card">
+          <h3>POST /games/:slug/reviews (PlayerOnly)</h3>
+          <input name="slug" type="text" placeholder="slug del juego (ej. trivia)" value="trivia" required />
+          <input name="rating" type="number" min="1" max="5" placeholder="rating (1..5)" value="5" required />
+          <input name="comment" type="text" placeholder="comentario obligatorio" required />
+          <button type="submit">Publicar Reseña</button>
+        </form>
+      </section>
+
+      <!-- Módulo REPORTES -->
+      <section class="module-group">
+        <h2>8. Reportes (<code>/reports</code>)</h2>
+
+        <form id="form-create-report" class="card">
+          <h3>POST /reports (PlayerOnly)</h3>
+          <input name="game_slug" type="text" placeholder="game_slug opcional (ej. trivia)" />
+          <input name="description" type="text" placeholder="descripción del problema" required />
+          <button type="submit">Enviar Reporte</button>
+        </form>
+
+        <div class="card">
+          <h3>GET /users/me/reports (PlayerOnly)</h3>
+          <button type="button" id="btn-my-reports">Ver Mis Reportes</button>
+        </div>
+      </section>
+
+      <!-- Módulo ADMIN / MODERACIÓN -->
+      <section class="module-group">
+        <h2>9. Admin y Moderación (<code>/admin</code>)</h2>
+
+        <form id="form-admin-reports" class="card">
+          <h3>GET /admin/reports (ModeratorOrAdmin)</h3>
+          <select name="status">
+            <option value="">Todos</option>
+            <option value="pending">pending</option>
+            <option value="in_review">in_review</option>
+            <option value="resolved">resolved</option>
+            <option value="dismissed">dismissed</option>
+          </select>
+          <button type="submit">Listar Reportes</button>
+        </form>
+
+        <form id="form-admin-report-status" class="card">
+          <h3>PATCH /admin/reports/:id/status (ModeratorOrAdmin)</h3>
+          <input name="report_id" type="text" placeholder="UUID del reporte" required />
+          <select name="status">
+            <option value="in_review">in_review</option>
+            <option value="resolved">resolved</option>
+            <option value="dismissed">dismissed</option>
+          </select>
+          <button type="submit">Actualizar Estado</button>
+        </form>
+
+        <form id="form-admin-delete-review" class="card">
+          <h3>DELETE /admin/reviews/:id (ModeratorOrAdmin)</h3>
+          <input name="review_id" type="text" placeholder="UUID de la reseña" required />
+          <button type="submit" class="btn-danger">Eliminar Reseña</button>
+        </form>
+
+        <form id="form-admin-player-role" class="card">
+          <h3>PATCH /admin/players/:id/role (AdminOnly)</h3>
+          <input name="player_id" type="text" placeholder="UUID del jugador" required />
+          <select name="role">
+            <option value="player">player</option>
+            <option value="moderator">moderator</option>
+            <option value="admin">admin</option>
+          </select>
+          <button type="submit">Cambiar Rol</button>
+        </form>
+
+        <form id="form-admin-create-game" class="card">
+          <h3>POST /admin/games (AdminOnly)</h3>
+          <input name="name" type="text" placeholder="Nombre del juego" required />
+          <input name="name_slug" type="text" placeholder="slug (ej. snake)" required />
+          <input name="description" type="text" placeholder="Descripción" required />
+          <input name="thumbnail_slug" type="text" placeholder="thumbnail_slug" value="default_thumb.png" required />
+          <button type="submit">Crear Juego</button>
+        </form>
+      </section>
     </div>
 
     <!-- Inspector de Respuesta -->
