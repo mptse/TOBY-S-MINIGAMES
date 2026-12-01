@@ -14,6 +14,10 @@ type Config struct {
 	DatabaseURL        string
 	JWTSecret          string
 	JWTExpirationHours int
+	StorageDriver      string
+	StorageLocalDir    string
+	StoragePublicURL   string
+	UpstashBlobToken   string
 }
 
 // Load lee las variables de entorno desde el sistema o archivo .env si existe.
@@ -27,12 +31,17 @@ func Load() *Config {
 		}
 	}
 
+	port := getEnv("PORT", "8080")
 	return &Config{
-		Port:               getEnv("PORT", "8080"),
+		Port:               port,
 		Environment:        getEnv("ENVIRONMENT", "development"),
 		DatabaseURL:        getEnv("DATABASE_URL", ""),
 		JWTSecret:          getEnv("JWT_SECRET", ""),
 		JWTExpirationHours: expHours,
+		StorageDriver:      getEnv("STORAGE_DRIVER", "local"),
+		StorageLocalDir:    getEnv("STORAGE_LOCAL_DIR", "uploads"),
+		StoragePublicURL:   getEnv("STORAGE_PUBLIC_URL", "http://localhost:"+port+"/uploads"),
+		UpstashBlobToken:   getEnv("UPSTASH_BLOB_TOKEN", ""),
 	}
 }
 

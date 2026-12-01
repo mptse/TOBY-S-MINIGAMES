@@ -8,6 +8,7 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.10.0
 	github.com/joho/godotenv v1.5.1
+	github.com/upstash/blob-go v0.2.0
 	golang.org/x/crypto v0.48.0
 	golang.org/x/text v0.34.0
 	gorm.io/datatypes v1.2.7

@@ -31,6 +31,11 @@ services:
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/tobys_minigames?sslmode=disable
       JWT_SECRET: ${JWT_SECRET:-your_jwt_secret}
       JWT_EXPIRATION_HOURS: "24"
+      STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
+      STORAGE_LOCAL_DIR: /app/uploads
+      STORAGE_PUBLIC_URL: ${STORAGE_PUBLIC_URL:-http://localhost:8080/uploads}
+    volumes:
+      - uploads_data:/app/uploads
     depends_on:
       postgres:
         condition: service_healthy
@@ -46,3 +51,4 @@ services:
 
 volumes:
   postgres_data:
+  uploads_data:

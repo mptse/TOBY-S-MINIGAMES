@@ -17,6 +17,7 @@ RUN apk --no-cache add ca-certificates tzdata && \
 
 WORKDIR /app
 COPY --from=builder /app/api ./api
+RUN mkdir -p /app/uploads && chown -R appuser:appuser /app/uploads
 
 USER appuser
 EXPOSE 8080
