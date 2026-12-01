@@ -25,6 +25,9 @@ python .agents/skills/verify/scripts/verify.py
    - Checks code formatting with `gofmt`.
    - Runs static analysis with `go vet`.
    - Runs automated test suite with `go test`.
+3. **Web Client & SDK Validation:**
+   - Runs `tsc --noEmit` in `client/web/` when `tsconfig.json` is present.
+   - Runs `node --check` on `games/platform-sdk.js` when present.
 
 ---
 

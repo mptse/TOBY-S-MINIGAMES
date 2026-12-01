@@ -6,6 +6,7 @@ Ubicación: .agents/skills/verify/scripts/verify.py
 
 import os
 import re
+import shutil
 import sys
 import subprocess
 from pathlib import Path
@@ -196,6 +197,53 @@ def check_go_backend(root_dir: Path) -> bool:
 
     return success
 
+def check_web_client(root_dir: Path) -> bool:
+    """Ejecuta verificación de tipos TypeScript en client/web/ y sintaxis en games/platform-sdk.js."""
+    print_header("3. Verificación de Cliente Web (client/web/)")
+    web_dir = root_dir / "client" / "web"
+    tsconfig = web_dir / "tsconfig.json"
+
+    success = True
+
+    if tsconfig.exists():
+        npx_bin = shutil.which("npx")
+        if not npx_bin:
+            print("  [AVISO] 'npx' no está en el PATH del sistema. Saltando tsc.")
+        else:
+            print("  -> Ejecutando chequeo de tipos (tsc --noEmit)...")
+            res = subprocess.run(
+                [npx_bin, "--no-install", "tsc", "--noEmit"],
+                cwd=str(web_dir),
+                capture_output=True,
+                text=True,
+            )
+            if res.returncode != 0:
+                print(f"  [FALLO] tsc --noEmit encontró errores:\n{res.stdout or res.stderr}")
+                success = False
+            else:
+                print("  [OK] TypeScript en client/web/ sin errores de tipos.")
+    else:
+        print("  [INFO] 'client/web/tsconfig.json' no existe. Saltando verificación web.")
+
+    sdk_file = root_dir / "games" / "platform-sdk.js"
+    if sdk_file.exists():
+        node_bin = shutil.which("node")
+        if node_bin:
+            print("  -> Verificando sintaxis de games/platform-sdk.js...")
+            res = subprocess.run(
+                [node_bin, "--check", str(sdk_file)],
+                cwd=str(root_dir),
+                capture_output=True,
+                text=True,
+            )
+            if res.returncode != 0:
+                print(f"  [FALLO] Error de sintaxis en games/platform-sdk.js:\n{res.stderr or res.stdout}")
+                success = False
+            else:
+                print("  [OK] Sintaxis de games/platform-sdk.js correcta.")
+
+    return success
+
 def main():
     # .agents/skills/verify/scripts/verify.py -> parents[4] es la raíz del monorepo
     root_dir = Path(__file__).resolve().parents[4]
@@ -203,9 +251,10 @@ def main():
 
     secrets_ok = scan_repo_secrets(root_dir)
     go_ok = check_go_backend(root_dir)
+    web_ok = check_web_client(root_dir)
 
     print_header("Resumen de Verificación")
-    if secrets_ok and go_ok:
+    if secrets_ok and go_ok and web_ok:
         print("  [ÉXITO] Todo limpio y verificado. Listo para commit.")
         sys.exit(0)
     else:
