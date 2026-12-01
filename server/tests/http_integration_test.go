@@ -5,9 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,6 +24,7 @@ import (
 	usersInfra "github.com/toby-minigames/server/internal/modules/users/infrastructure"
 	"github.com/toby-minigames/server/internal/shared/database"
 	"github.com/toby-minigames/server/internal/shared/security"
+	localstorage "github.com/toby-minigames/server/internal/shared/storage/local"
 )
 
 type apiEnvelope struct {
@@ -889,5 +892,104 @@ func TestHTTPIntegration_ReviewsReportsAndAdmin(t *testing.T) {
 	}, adminToken)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200 updating game as admin, got %d (%s)", rec.Code, rec.Body.String())
+	}
+}
+
+func TestHTTPIntegration_AvatarUpload(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL is not set; skipping HTTP integration test")
+	}
+
+	db, err := database.NewConnection(dsn, "test", database.DefaultPoolConfig())
+	if err != nil {
+		t.Fatalf("failed to connect to test DB: %v", err)
+	}
+
+	jwtMgr, err := security.NewJWTManager("integration-test-secret", 24)
+	if err != nil {
+		t.Fatalf("failed creating jwt manager: %v", err)
+	}
+
+	uploadDir := t.TempDir()
+	store, err := localstorage.New(uploadDir, "/uploads")
+	if err != nil {
+		t.Fatalf("failed creating local storage: %v", err)
+	}
+	router := httpserver.NewRouterWithStorage(db, jwtMgr, "test", store, uploadDir)
+
+	suffix := uuid.New().String()[:8]
+	rec, env := doJSONRequest(t, router, http.MethodPost, "/api/v1/auth/register", map[string]any{
+		"email":    "avatar_" + suffix + "@example.com",
+		"password": "password123",
+		"nickname": "Av_" + suffix,
+	}, "")
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected 201 for register, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	var reg struct {
+		Token string `json:"token"`
+	}
+	_ = json.Unmarshal(env.Data, &reg)
+
+	// 1. Valid PNG upload
+	pngPayload := []byte{
+		0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+		0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+		0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+		0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
+		0x89, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E,
+		0x44, 0xAE, 0x42, 0x60, 0x82,
+	}
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	part, err := writer.CreateFormFile("file", "avatar.png")
+	if err != nil {
+		t.Fatalf("CreateFormFile() error = %v", err)
+	}
+	_, _ = part.Write(pngPayload)
+	_ = writer.Close()
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/users/me/avatar", &body)
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	req.Header.Set("Authorization", "Bearer "+reg.Token)
+	uploadRec := httptest.NewRecorder()
+	router.ServeHTTP(uploadRec, req)
+
+	if uploadRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 uploading avatar, got %d (%s)", uploadRec.Code, uploadRec.Body.String())
+	}
+	var uploadEnv apiEnvelope
+	_ = json.Unmarshal(uploadRec.Body.Bytes(), &uploadEnv)
+	var playerOut struct {
+		AvatarPath string `json:"avatar_path"`
+	}
+	_ = json.Unmarshal(uploadEnv.Data, &playerOut)
+	if !strings.HasPrefix(playerOut.AvatarPath, "/uploads/avatars/") {
+		t.Fatalf("unexpected avatar_path: %q", playerOut.AvatarPath)
+	}
+
+	// Verify static serving of uploaded file
+	staticReq := httptest.NewRequest(http.MethodGet, playerOut.AvatarPath, nil)
+	staticRec := httptest.NewRecorder()
+	router.ServeHTTP(staticRec, staticReq)
+	if staticRec.Code != http.StatusOK || !bytes.Equal(staticRec.Body.Bytes(), pngPayload) {
+		t.Fatalf("expected 200 and matching PNG bytes at %s, got %d", playerOut.AvatarPath, staticRec.Code)
+	}
+
+	// 2. Reject unsupported MIME type (text/plain)
+	var badBody bytes.Buffer
+	badWriter := multipart.NewWriter(&badBody)
+	badPart, _ := badWriter.CreateFormFile("file", "note.txt")
+	_, _ = badPart.Write([]byte("not an image"))
+	_ = badWriter.Close()
+
+	badReq := httptest.NewRequest(http.MethodPost, "/api/v1/users/me/avatar", &badBody)
+	badReq.Header.Set("Content-Type", badWriter.FormDataContentType())
+	badReq.Header.Set("Authorization", "Bearer "+reg.Token)
+	badRec := httptest.NewRecorder()
+	router.ServeHTTP(badRec, badReq)
+	if badRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for non-image file, got %d (%s)", badRec.Code, badRec.Body.String())
 	}
 }
