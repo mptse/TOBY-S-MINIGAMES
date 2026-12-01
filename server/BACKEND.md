@@ -262,3 +262,19 @@ Todas las respuestas expuestas por los handlers deben utilizar el formato unific
    - `PATCH /api/v1/admin/players/:id/role`: asigna `player`, `moderator` o `admin`.
    - `POST /api/v1/admin/games`: crea un nuevo minijuego en el catálogo (`409 CONFLICT` si el `name_slug` ya existe).
    - `PATCH /api/v1/admin/games/:slug`: actualiza metadatos o `is_active` para activar/desactivar juegos en caliente.
+
+---
+
+## 13. Almacenamiento de Archivos (`BlobStorage`) y Subida de Avatares (Sub-fase 6.1)
+
+1. **Abstracción de Storage (`internal/shared/storage/`):**
+   - `BlobStorage` define `Put`, `Get`, `Stat`, `Delete` y `SignedURL`.
+   - Driver `local` (`internal/shared/storage/local`): almacena en `STORAGE_LOCAL_DIR` (por defecto `uploads/`) y el router sirve estáticamente `/uploads`.
+   - Driver `upstash` (`internal/shared/storage/upstash.go`): usa `github.com/upstash/blob-go` con `UPSTASH_BLOB_TOKEN`.
+2. **Subida de Avatar (`POST /api/v1/users/me/avatar`, `PlayerOnly`):**
+   - Recibe `multipart/form-data` con campo `file` (máximo `2 MB`).
+   - Valida el MIME real mediante *magic bytes* (`image/png`, `image/jpeg`, `image/webp`).
+   - Guarda en `avatars/<player_id>-<timestamp>.<ext>`, actualiza `players.avatar_path` y elimina el avatar anterior si aplica.
+3. **Miniaturas y Paquetes de Minijuegos (`AdminOnly` — Etapa 7 / `HT-03`):**
+   - `POST /api/v1/admin/games/:slug/thumbnail`: sube miniatura (`<= 2 MB`, `png`/`jpeg`/`webp`) bajo `games/<slug>/thumbnail-<ts>.<ext>` y actualiza `thumbnail_slug` en caliente.
+   - `POST /api/v1/admin/games/:slug/bundle`: sube paquete `.zip` (`<= 5 MB` comprimido, `<= 20 MB` descomprimido, `<= 200` archivos, anti-Zip Slip, sin symlinks, *whitelist* de extensiones web estáticas y `index.html` en raíz) bajo `games/<slug>/v-<ts>/`, actualizando `bundle_url` sin reiniciar el servidor.
