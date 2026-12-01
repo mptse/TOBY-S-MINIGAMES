@@ -19,7 +19,7 @@ function setToken(token) {
 
 async function apiRequest(method, path, body = null, useAuth = false, overrideBaseUrl = null) {
   const baseUrl = overrideBaseUrl || getBaseUrl();
-  const headers = { "Content-Type": "application/json" };
+  const headers = {};
 
   if (useAuth) {
     const token = getToken();
@@ -30,7 +30,12 @@ async function apiRequest(method, path, body = null, useAuth = false, overrideBa
 
   const options = { method, headers };
   if (body !== null && method !== "GET") {
-    options.body = JSON.stringify(body);
+    if (body instanceof FormData) {
+      options.body = body;
+    } else {
+      headers["Content-Type"] = "application/json";
+      options.body = JSON.stringify(body);
+    }
   }
 
   try {

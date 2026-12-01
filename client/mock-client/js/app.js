@@ -139,6 +139,20 @@ document.getElementById("form-patch-me").addEventListener("submit", async (e) =>
   renderResponse(res);
 });
 
+document.getElementById("form-upload-avatar").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const res = await apiRequest("POST", "/users/me/avatar", fd, true);
+  renderResponse(res);
+  const avatarPath = res?.data?.data?.avatar_path;
+  const preview = document.getElementById("avatar-preview");
+  if (res.ok && avatarPath && preview) {
+    const rootUrl = getBaseUrl().replace(/\/api\/v1$/, "");
+    preview.src = avatarPath.startsWith("http") ? avatarPath : `${rootUrl}${avatarPath.startsWith("/") ? "" : "/"}${avatarPath}`;
+    preview.style.display = "block";
+  }
+});
+
 document.getElementById("form-get-subprofile").addEventListener("submit", async (e) => {
   e.preventDefault();
   const slug = encodeURIComponent(new FormData(e.target).get("slug").toString().trim());
@@ -451,6 +465,26 @@ document.getElementById("form-admin-create-game").addEventListener("submit", asy
     },
     true
   );
+  renderResponse(res);
+});
+
+document.getElementById("form-admin-game-thumbnail").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const slug = encodeURIComponent(fd.get("slug").toString().trim());
+  const body = new FormData();
+  body.append("file", fd.get("file"));
+  const res = await apiRequest("POST", `/admin/games/${slug}/thumbnail`, body, true);
+  renderResponse(res);
+});
+
+document.getElementById("form-admin-game-bundle").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const slug = encodeURIComponent(fd.get("slug").toString().trim());
+  const body = new FormData();
+  body.append("file", fd.get("file"));
+  const res = await apiRequest("POST", `/admin/games/${slug}/bundle`, body, true);
   renderResponse(res);
 });
 
