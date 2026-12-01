@@ -14,6 +14,11 @@ type UpdateMeRequest struct {
 	AvatarPath *string `json:"avatar_path"`
 }
 
+// UpdatePlayerRoleRequest representa el payload administrativo para cambiar el rol de un jugador.
+type UpdatePlayerRoleRequest struct {
+	Role string `json:"role" binding:"required"`
+}
+
 // PlayerResponse representa la vista completa del perfil del jugador autenticado.
 type PlayerResponse struct {
 	PlayerID    uuid.UUID `json:"player_id"`

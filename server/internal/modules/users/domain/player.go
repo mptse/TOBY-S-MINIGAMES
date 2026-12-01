@@ -11,9 +11,24 @@ import (
 type PlayerRole string
 
 const (
-	RolePlayer PlayerRole = "player"
-	RoleAdmin  PlayerRole = "admin"
+	RolePlayer    PlayerRole = "player"
+	RoleModerator PlayerRole = "moderator"
+	RoleAdmin     PlayerRole = "admin"
 )
+
+// ParsePlayerRole valida y convierte una cadena en un PlayerRole permitido.
+func ParsePlayerRole(raw string) (PlayerRole, error) {
+	switch PlayerRole(strings.ToLower(strings.TrimSpace(raw))) {
+	case RolePlayer:
+		return RolePlayer, nil
+	case RoleModerator:
+		return RoleModerator, nil
+	case RoleAdmin:
+		return RoleAdmin, nil
+	default:
+		return "", errors.New("invalid role: must be player, moderator, or admin")
+	}
+}
 
 // Player representa la cuenta principal del usuario y su estado de progresion en la plataforma.
 type Player struct {

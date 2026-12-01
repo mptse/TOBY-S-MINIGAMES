@@ -4,6 +4,23 @@ import (
 	gamesDomain "github.com/toby-minigames/server/internal/modules/games/domain"
 )
 
+// CreateGameRequest representa el payload administrativo para registrar un minijuego.
+type CreateGameRequest struct {
+	Name          string `json:"name" binding:"required"`
+	NameSlug      string `json:"name_slug" binding:"required"`
+	Description   string `json:"description" binding:"required"`
+	ThumbnailSlug string `json:"thumbnail_slug" binding:"required"`
+	IsActive      *bool  `json:"is_active"`
+}
+
+// UpdateGameRequest representa el payload administrativo para actualizar un minijuego.
+type UpdateGameRequest struct {
+	Name          *string `json:"name"`
+	Description   *string `json:"description"`
+	ThumbnailSlug *string `json:"thumbnail_slug"`
+	IsActive      *bool   `json:"is_active"`
+}
+
 // GameSummaryResponse representa la vista resumida de un minijuego en el catalogo.
 type GameSummaryResponse struct {
 	GameID        int    `json:"game_id"`

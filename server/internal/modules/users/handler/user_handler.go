@@ -31,6 +31,13 @@ func (h *UserHandler) RegisterRoutes(rg *gin.RouterGroup, authMW, playerOnlyMW g
 	usersGroup.GET("/me/games/:slug", h.GetMyGameProfile)
 }
 
+// RegisterAdminRoutes registra las rutas administrativas de jugadores bajo /admin/players.
+func (h *UserHandler) RegisterAdminRoutes(rg *gin.RouterGroup, authMW, adminOnlyMW gin.HandlerFunc) {
+	adminGroup := rg.Group("/admin/players")
+	adminGroup.Use(authMW, adminOnlyMW)
+	adminGroup.PATCH("/:id/role", h.UpdatePlayerRole)
+}
+
 func parsePlayerID(c *gin.Context) (uuid.UUID, bool) {
 	claims, ok := middleware.GetClaims(c)
 	if !ok {
@@ -100,4 +107,27 @@ func (h *UserHandler) GetMyGameProfile(c *gin.Context) {
 	}
 
 	response.Success(c, http.StatusOK, dto.FromDomainGameProfile(profile), "Game profile retrieved successfully")
+}
+
+// UpdatePlayerRole maneja PATCH /api/v1/admin/players/:id/role.
+func (h *UserHandler) UpdatePlayerRole(c *gin.Context) {
+	targetID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		response.Error(c, appErrors.Validation("invalid player id format", err.Error()))
+		return
+	}
+
+	var req dto.UpdatePlayerRoleRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Error(c, appErrors.Validation("invalid request payload", err.Error()))
+		return
+	}
+
+	player, err := h.service.UpdateRole(c.Request.Context(), targetID, req.Role)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, dto.FromDomainPlayer(player), "Player role updated successfully")
 }

@@ -114,3 +114,23 @@ func (s *UserService) GetGameProfile(ctx context.Context, playerID uuid.UUID, ga
 
 	return profile, nil
 }
+
+// UpdateRole asigna un rol valido (player, moderator, admin) a un jugador existente.
+func (s *UserService) UpdateRole(ctx context.Context, targetPlayerID uuid.UUID, rawRole string) (*usersDomain.Player, error) {
+	role, err := usersDomain.ParsePlayerRole(rawRole)
+	if err != nil {
+		return nil, appErrors.Validation(err.Error(), nil)
+	}
+
+	player, err := s.GetProfile(ctx, targetPlayerID)
+	if err != nil {
+		return nil, err
+	}
+
+	player.Role = role
+	if err := s.playerRepo.Update(ctx, player); err != nil {
+		return nil, appErrors.Internal("failed to update player role")
+	}
+
+	return player, nil
+}

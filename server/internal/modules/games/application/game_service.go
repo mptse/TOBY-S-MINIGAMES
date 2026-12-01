@@ -68,3 +68,69 @@ func (s *GameService) ListCategories(ctx context.Context) ([]*gamesDomain.Catego
 	}
 	return categories, nil
 }
+
+// CreateGame registra un nuevo minijuego en el catalogo validando que su slug no exista.
+func (s *GameService) CreateGame(ctx context.Context, name, slug, description, thumbnailSlug string, isActive *bool) (*gamesDomain.Game, error) {
+	slug = strings.ToLower(strings.TrimSpace(slug))
+	_, err := s.gameRepo.FindBySlug(ctx, slug)
+	if err == nil {
+		return nil, appErrors.Conflict("game slug already exists")
+	}
+	if !errors.Is(err, gamesDomain.ErrGameNotFound) {
+		return nil, appErrors.Internal("failed to verify game slug availability")
+	}
+
+	game, err := gamesDomain.NewGame(name, slug, description, thumbnailSlug)
+	if err != nil {
+		return nil, appErrors.Validation(err.Error(), nil)
+	}
+	if isActive != nil {
+		game.IsActive = *isActive
+	}
+
+	if err := s.gameRepo.Create(ctx, game); err != nil {
+		return nil, appErrors.Internal("failed to create game")
+	}
+	return game, nil
+}
+
+// UpdateGame actualiza parcialmente los metadatos o el estado is_active de un minijuego por su slug.
+func (s *GameService) UpdateGame(ctx context.Context, slug string, name, description, thumbnailSlug *string, isActive *bool) (*gamesDomain.Game, error) {
+	game, err := s.gameRepo.FindBySlug(ctx, strings.TrimSpace(slug))
+	if err != nil {
+		if errors.Is(err, gamesDomain.ErrGameNotFound) {
+			return nil, appErrors.NotFound("game not found")
+		}
+		return nil, appErrors.Internal("failed to fetch game")
+	}
+
+	if name != nil {
+		trimmed := strings.TrimSpace(*name)
+		if trimmed == "" {
+			return nil, appErrors.Validation("game name cannot be empty", nil)
+		}
+		game.Name = trimmed
+	}
+	if description != nil {
+		trimmed := strings.TrimSpace(*description)
+		if trimmed == "" {
+			return nil, appErrors.Validation("game description cannot be empty", nil)
+		}
+		game.Description = trimmed
+	}
+	if thumbnailSlug != nil {
+		trimmed := strings.TrimSpace(*thumbnailSlug)
+		if trimmed == "" {
+			return nil, appErrors.Validation("game thumbnail_slug cannot be empty", nil)
+		}
+		game.ThumbnailSlug = trimmed
+	}
+	if isActive != nil {
+		game.IsActive = *isActive
+	}
+
+	if err := s.gameRepo.Update(ctx, game); err != nil {
+		return nil, appErrors.Internal("failed to update game")
+	}
+	return game, nil
+}

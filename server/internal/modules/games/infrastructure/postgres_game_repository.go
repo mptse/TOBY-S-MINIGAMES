@@ -86,3 +86,23 @@ func (r *PostgresGameRepository) ListActiveByCategory(ctx context.Context, categ
 	}
 	return games, nil
 }
+
+// Update persiste los cambios de metadatos o estado de un minijuego existente.
+func (r *PostgresGameRepository) Update(ctx context.Context, game *domain.Game) error {
+	res := r.db.WithContext(ctx).
+		Model(&GameModel{}).
+		Where("game_id = ?", game.ID).
+		Updates(map[string]any{
+			"name":           game.Name,
+			"description":    game.Description,
+			"thumbnail_slug": game.ThumbnailSlug,
+			"is_active":      game.IsActive,
+		})
+	if res.Error != nil {
+		return fmt.Errorf("failed to update game: %w", res.Error)
+	}
+	if res.RowsAffected == 0 {
+		return domain.ErrGameNotFound
+	}
+	return nil
+}

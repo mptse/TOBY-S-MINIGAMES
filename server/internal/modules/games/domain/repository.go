@@ -14,6 +14,7 @@ var (
 // GameRepository define las operaciones de persistencia para el catalogo de minijuegos.
 type GameRepository interface {
 	Create(ctx context.Context, game *Game) error
+	Update(ctx context.Context, game *Game) error
 	FindByID(ctx context.Context, id int) (*Game, error)
 	FindBySlug(ctx context.Context, slug string) (*Game, error)
 	ListActive(ctx context.Context) ([]*Game, error)
