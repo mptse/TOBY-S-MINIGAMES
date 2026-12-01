@@ -56,32 +56,38 @@ games/
 
 ## 5. Integración con la Plataforma: `PlatformSDK`
 
-Se contempla un contrato unificado de integración denominado **`PlatformSDK`**, encargado de estandarizar la comunicación entre el contenedor de la plataforma (host) y el minijuego:
+El contrato **`PlatformSDK`** (`games/platform-sdk.js`) estandariza la comunicación entre el contenedor de la plataforma (Host) y cada minijuego **sin usar `window.postMessage`** ni exponer eventos globales en `window`:
 
-- **Autenticación / Sesión de juego:** Notificar al juego que el usuario está listo y pasarle el identificador de sesión.
-- **Control de Ciclo de Vida:** Eventos de inicio de partida (`game_start`), pausa (`game_pause`) y reinicio.
-- **Reporte de Fin de Partida:** Envío de resultados al servidor (`score`, tiempo de juego en segundos, métricas de partida).
+1. **Aislamiento DOM y de Credenciales:**
+   - El Host monta el minijuego como módulo ES (`mount(container, sdk)`) dentro de un **Shadow DOM (`mode: "closed"`)**.
+   - El Host crea una instancia sellada (`Object.freeze`) mediante `createHostSDK(...)` donde el JWT y el cliente HTTP permanecen encerrados en *closures* privados. El minijuego nunca recibe tokens ni acceso a `sessionStorage`.
+2. **Métodos disponibles en `sdk`:**
+   - `sdk.getSession()` (`platform_init`): retorna una copia congelada `{ gameSlug, sessionId, mode, player: { displayName, avatarPath, isGuest } }`.
+   - `sdk.start(gameMode)` (`game_start`): notifica al Host el inicio real de la partida.
+   - `sdk.gameOver({ score, durationSeconds, gameMode, gameData })` (`game_over`): envía el resultado al Host; este ejecuta `POST /api/v1/scores` con su JWT privado y resuelve la `Promise` con `{ accepted, xpEarned, tobycoinsEarned }`.
+   - `sdk.requestFullscreen(enter)` (`fullscreen_request`): solicita al Host entrar o salir de pantalla completa.
+   - `sdk.on(event, handler)` / `sdk.off(event, handler)`: suscripción a eventos internos del canal privado (`platform_init`, `platform_score_result`, `game_pause`).
 
-> [!NOTE]
-> El diseño definitivo de la API del `PlatformSDK` queda **pendiente** hasta que se acuerde e implemente el primer minijuego formal del proyecto.
-
-### Flujo Conceptual de Comunicación
+### Flujo de Comunicación Encapsulado
 
 ```mermaid
 sequenceDiagram
     autonumber
     actor Jugador
-    participant Minijuego as Minijuego (games/<nombre>)
-    participant SDK as PlatformSDK (Contrato Común)
+    participant Host as Plataforma Host (Closure JWT)
+    participant SDK as PlatformSDK (Object.freeze + EventTarget)
+    participant Minijuego as Minijuego (Shadow DOM closed)
     participant Backend as Backend API (server/)
 
-    Jugador->>Minijuego: Jugar partida
-    Minijuego->>Minijuego: Procesar bucle de juego local
-    Jugador->>Minijuego: Game Over / Completado
-    Minijuego->>SDK: emit("game_over", { score, duration, metadata })
-    SDK->>Backend: POST /api/v1/scores
-    Backend-->>SDK: 201 Created (confirmación y recompensas)
-    SDK-->>Minijuego: notificar resultado procesado
+    Host->>Minijuego: mount(shadowContainer, sdk)
+    Minijuego->>SDK: getSession() [platform_init]
+    Jugador->>Minijuego: Inicia partida
+    Minijuego->>SDK: start(gameMode) [game_start]
+    Jugador->>Minijuego: Game Over
+    Minijuego->>SDK: gameOver({ score, durationSeconds, gameData })
+    SDK->>Backend: POST /api/v1/scores (JWT privado del Host)
+    Backend-->>SDK: 201 Created (xp_earned, tobycoins_earned)
+    SDK-->>Minijuego: Promise<{ accepted, xpEarned, tobycoinsEarned }>
 ```
 
 ---
