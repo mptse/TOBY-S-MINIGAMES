@@ -1,0 +1,12 @@
+export * from "./core/types";
+export { ApiError, HttpClient, httpClient } from "./core/httpClient";
+export type { HttpClientConfig, RequestOptions } from "./core/httpClient";
+export { authApi } from "./modules/auth";
+export { usersApi } from "./modules/users";
+export { gamesApi } from "./modules/games";
+export { scoresApi } from "./modules/scores";
+export { rankingsApi } from "./modules/rankings";
+export { storeApi } from "./modules/store";
+export { reviewsApi } from "./modules/reviews";
+export { reportsApi } from "./modules/reports";
+export { adminApi } from "./modules/admin";
