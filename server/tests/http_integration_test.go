@@ -707,3 +707,187 @@ func TestHTTPIntegration_StoreAndInventory(t *testing.T) {
 		t.Fatalf("expected tobycoin=20 and avatar_path=%q in /users/me, got %+v", avatarAsset, meData)
 	}
 }
+
+func TestHTTPIntegration_ReviewsReportsAndAdmin(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL is not set; skipping HTTP integration test")
+	}
+
+	db, err := database.NewConnection(dsn, "test", database.DefaultPoolConfig())
+	if err != nil {
+		t.Fatalf("failed to connect to test DB: %v", err)
+	}
+
+	jwtMgr, err := security.NewJWTManager("integration-test-secret", 24)
+	if err != nil {
+		t.Fatalf("failed creating jwt manager: %v", err)
+	}
+	router := httpserver.NewRouter(db, jwtMgr, "test")
+
+	ctx := context.Background()
+	playerRepo := usersInfra.NewPostgresPlayerRepository(db)
+	gameRepo := gamesInfra.NewPostgresGameRepository(db)
+	suffix := uuid.New().String()[:8]
+
+	// Seed game
+	gameSlug := "etapa6-" + suffix
+	game, err := gamesDomain.NewGame("Etapa6 Game "+suffix, gameSlug, "Juego de prueba etapa 6", "etapa6_thumb.png")
+	if err != nil {
+		t.Fatalf("failed creating game entity: %v", err)
+	}
+	if err := gameRepo.Create(ctx, game); err != nil {
+		t.Fatalf("failed seeding game: %v", err)
+	}
+
+	// Seed admin player directly + generate admin token
+	adminHash, _ := security.HashPassword("admin123")
+	adminPlayer, err := usersDomain.NewPlayer("admin_"+suffix+"@example.com", adminHash, "Admin_"+suffix)
+	if err != nil {
+		t.Fatalf("failed creating admin entity: %v", err)
+	}
+	adminPlayer.Role = usersDomain.RoleAdmin
+	if err := playerRepo.Create(ctx, adminPlayer); err != nil {
+		t.Fatalf("failed seeding admin player: %v", err)
+	}
+	adminToken, err := jwtMgr.GeneratePlayerToken(adminPlayer.ID.String(), string(usersDomain.RoleAdmin))
+	if err != nil {
+		t.Fatalf("failed generating admin token: %v", err)
+	}
+
+	// Register Player A and Player B
+	rec, env := doJSONRequest(t, router, http.MethodPost, "/api/v1/auth/register", map[string]any{
+		"email":    "rev_a_" + suffix + "@example.com",
+		"password": "password123",
+		"nickname": "RevA_" + suffix,
+	}, "")
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected 201 for player A register, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	var regA struct {
+		Token  string `json:"token"`
+		Player struct {
+			PlayerID string `json:"player_id"`
+		} `json:"player"`
+	}
+	_ = json.Unmarshal(env.Data, &regA)
+
+	rec, env = doJSONRequest(t, router, http.MethodPost, "/api/v1/auth/register", map[string]any{
+		"email":    "rev_b_" + suffix + "@example.com",
+		"password": "password123",
+		"nickname": "RevB_" + suffix,
+	}, "")
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected 201 for player B register, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	var regB struct {
+		Token  string `json:"token"`
+		Player struct {
+			PlayerID string `json:"player_id"`
+		} `json:"player"`
+	}
+	_ = json.Unmarshal(env.Data, &regB)
+
+	// 1. Player A creates a review; Player B cannot edit it (403)
+	rec, env = doJSONRequest(t, router, http.MethodPost, "/api/v1/games/"+gameSlug+"/reviews", map[string]any{
+		"rating":  5,
+		"comment": "Excelente juego",
+	}, regA.Token)
+	if rec.Code != http.StatusCreated || !env.Success {
+		t.Fatalf("expected 201 creating review, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	var createdReview struct {
+		ReviewID string `json:"review_id"`
+	}
+	_ = json.Unmarshal(env.Data, &createdReview)
+
+	rec, _ = doJSONRequest(t, router, http.MethodPatch, "/api/v1/reviews/"+createdReview.ReviewID, map[string]any{
+		"rating": 1,
+	}, regB.Token)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 editing another user's review, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// 2. Public GET reviews includes display_name and average_rating
+	rec, env = doJSONRequest(t, router, http.MethodGet, "/api/v1/games/"+gameSlug+"/reviews", nil, "")
+	if rec.Code != http.StatusOK || !env.Success {
+		t.Fatalf("expected 200 listing reviews, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	var listReviews struct {
+		AverageRating float64 `json:"average_rating"`
+		Reviews       []struct {
+			DisplayName string `json:"display_name"`
+		} `json:"reviews"`
+	}
+	_ = json.Unmarshal(env.Data, &listReviews)
+	if listReviews.AverageRating != 5 || len(listReviews.Reviews) != 1 || listReviews.Reviews[0].DisplayName != "RevA_"+suffix {
+		t.Fatalf("unexpected review list payload: %+v", listReviews)
+	}
+
+	// 3. Player A creates a report and lists own reports
+	rec, env = doJSONRequest(t, router, http.MethodPost, "/api/v1/reports", map[string]any{
+		"game_slug":   gameSlug,
+		"description": "Error visual en pantalla",
+	}, regA.Token)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected 201 creating report, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	var createdReport struct {
+		ReportID string `json:"report_id"`
+	}
+	_ = json.Unmarshal(env.Data, &createdReport)
+
+	rec, _ = doJSONRequest(t, router, http.MethodGet, "/api/v1/users/me/reports", nil, regA.Token)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 listing own reports, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// 4. Player A cannot call AdminOnly endpoint (exact 403 message)
+	rec, env = doJSONRequest(t, router, http.MethodPatch, "/api/v1/admin/players/"+regB.Player.PlayerID+"/role", map[string]any{
+		"role": "moderator",
+	}, regA.Token)
+	if rec.Code != http.StatusForbidden || env.Error == nil || env.Error.Message != "Acceso denegado. No tiene permisos de administrador." {
+		t.Fatalf("expected exact 403 admin message, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// 5. Admin promotes Player B to moderator, then Player B moderates report & review
+	rec, _ = doJSONRequest(t, router, http.MethodPatch, "/api/v1/admin/players/"+regB.Player.PlayerID+"/role", map[string]any{
+		"role": "moderator",
+	}, adminToken)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 promoting player B, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	modToken, _ := jwtMgr.GeneratePlayerToken(regB.Player.PlayerID, string(usersDomain.RoleModerator))
+
+	rec, _ = doJSONRequest(t, router, http.MethodPatch, "/api/v1/admin/reports/"+createdReport.ReportID+"/status", map[string]any{
+		"status": "resolved",
+	}, modToken)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 updating report status as moderator, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	rec, _ = doJSONRequest(t, router, http.MethodDelete, "/api/v1/admin/reviews/"+createdReview.ReviewID, nil, modToken)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 deleting review as moderator, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// 6. Admin creates and disables a game
+	newSlug := "admin-game-" + suffix
+	rec, _ = doJSONRequest(t, router, http.MethodPost, "/api/v1/admin/games", map[string]any{
+		"name":           "Admin Game " + suffix,
+		"name_slug":      newSlug,
+		"description":    "Creado por admin",
+		"thumbnail_slug": "admin_thumb.png",
+	}, adminToken)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected 201 creating game as admin, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	isActiveFalse := false
+	rec, _ = doJSONRequest(t, router, http.MethodPatch, "/api/v1/admin/games/"+newSlug, map[string]any{
+		"is_active": isActiveFalse,
+	}, adminToken)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 updating game as admin, got %d (%s)", rec.Code, rec.Body.String())
+	}
+}

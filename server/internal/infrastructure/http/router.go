@@ -17,6 +17,12 @@ import (
 	rankingsApp "github.com/toby-minigames/server/internal/modules/rankings/application"
 	rankingsHandler "github.com/toby-minigames/server/internal/modules/rankings/handler"
 	rankingsInfra "github.com/toby-minigames/server/internal/modules/rankings/infrastructure"
+	reportsApp "github.com/toby-minigames/server/internal/modules/reports/application"
+	reportsHandler "github.com/toby-minigames/server/internal/modules/reports/handler"
+	reportsInfra "github.com/toby-minigames/server/internal/modules/reports/infrastructure"
+	reviewsApp "github.com/toby-minigames/server/internal/modules/reviews/application"
+	reviewsHandler "github.com/toby-minigames/server/internal/modules/reviews/handler"
+	reviewsInfra "github.com/toby-minigames/server/internal/modules/reviews/infrastructure"
 	scoresApp "github.com/toby-minigames/server/internal/modules/scores/application"
 	scoresHandler "github.com/toby-minigames/server/internal/modules/scores/handler"
 	scoresInfra "github.com/toby-minigames/server/internal/modules/scores/infrastructure"
@@ -58,6 +64,8 @@ func NewRouter(db *gorm.DB, jwtMgr *security.JWTManager, environment string) *gi
 	rankingRepo := rankingsInfra.NewPostgresRankingRepository(db)
 	itemRepo := economyInfra.NewPostgresItemRepository(db)
 	inventoryRepo := economyInfra.NewPostgresInventoryRepository(db)
+	reviewRepo := reviewsInfra.NewPostgresReviewRepository(db)
+	reportRepo := reportsInfra.NewPostgresReportRepository(db)
 
 	authSvc := authApp.NewAuthService(playerRepo, jwtMgr)
 	userSvc := usersApp.NewUserService(playerRepo, profileRepo, gameRepo)
@@ -65,17 +73,35 @@ func NewRouter(db *gorm.DB, jwtMgr *security.JWTManager, environment string) *gi
 	scoreSvc := scoresApp.NewScoreService(matchRepo, gameRepo)
 	rankingSvc := rankingsApp.NewRankingService(rankingRepo, gameRepo)
 	economySvc := economyApp.NewEconomyService(itemRepo, inventoryRepo)
+	reviewSvc := reviewsApp.NewReviewService(reviewRepo, gameRepo)
+	reportSvc := reportsApp.NewReportService(reportRepo, gameRepo)
 
 	authMW := middleware.AuthRequired(jwtMgr)
 	playerOnlyMW := middleware.PlayerOnly()
+	modOrAdminMW := middleware.ModeratorOrAdmin()
+	adminOnlyMW := middleware.AdminOnly()
 
 	v1 := router.Group("/api/v1")
 	authHandler.NewAuthHandler(authSvc).RegisterRoutes(v1)
-	usersHandler.NewUserHandler(userSvc).RegisterRoutes(v1, authMW, playerOnlyMW)
-	gamesHandler.NewGameHandler(gameSvc).RegisterRoutes(v1)
+	uh := usersHandler.NewUserHandler(userSvc)
+	uh.RegisterRoutes(v1, authMW, playerOnlyMW)
+	uh.RegisterAdminRoutes(v1, authMW, adminOnlyMW)
+
+	gh := gamesHandler.NewGameHandler(gameSvc)
+	gh.RegisterRoutes(v1)
+	gh.RegisterAdminRoutes(v1, authMW, adminOnlyMW)
+
 	scoresHandler.NewScoreHandler(scoreSvc).RegisterRoutes(v1, authMW, playerOnlyMW)
 	rankingsHandler.NewRankingHandler(rankingSvc).RegisterRoutes(v1)
 	economyHandler.NewEconomyHandler(economySvc).RegisterRoutes(v1, authMW, playerOnlyMW)
+
+	rvh := reviewsHandler.NewReviewHandler(reviewSvc)
+	rvh.RegisterRoutes(v1, authMW, playerOnlyMW)
+	rvh.RegisterAdminRoutes(v1, authMW, modOrAdminMW)
+
+	rph := reportsHandler.NewReportHandler(reportSvc)
+	rph.RegisterRoutes(v1, authMW, playerOnlyMW)
+	rph.RegisterAdminRoutes(v1, authMW, modOrAdminMW)
 
 	return router
 }

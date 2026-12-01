@@ -18,6 +18,23 @@ const (
 	ReportStatusDismissed ReportStatus = "dismissed"
 )
 
+// ParseReportStatus valida y normaliza una cadena de estado de reporte.
+// Acepta "reviewed" como alias de "in_review" para compatibilidad de clientes.
+func ParseReportStatus(raw string) (ReportStatus, error) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "pending":
+		return ReportStatusPending, nil
+	case "in_review", "reviewed":
+		return ReportStatusInReview, nil
+	case "resolved":
+		return ReportStatusResolved, nil
+	case "dismissed":
+		return ReportStatusDismissed, nil
+	default:
+		return "", errors.New("invalid report status: must be pending, in_review (or reviewed), resolved, or dismissed")
+	}
+}
+
 // Report representa un reporte de fallo tecnico o comportamiento enviado por un jugador.
 type Report struct {
 	ID          uuid.UUID
