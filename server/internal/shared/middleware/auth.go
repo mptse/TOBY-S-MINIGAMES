@@ -55,6 +55,47 @@ func PlayerOnly() gin.HandlerFunc {
 	}
 }
 
+// RequireRoles valida que el usuario autenticado no sea invitado y posea uno de los roles permitidos.
+func RequireRoles(forbiddenMsg string, allowedRoles ...string) gin.HandlerFunc {
+	allowed := make(map[string]struct{}, len(allowedRoles))
+	for _, r := range allowedRoles {
+		allowed[r] = struct{}{}
+	}
+
+	return func(c *gin.Context) {
+		claims, ok := GetClaims(c)
+		if !ok {
+			response.Error(c, appErrors.Unauthorized("missing authentication claims"))
+			c.Abort()
+			return
+		}
+
+		if claims.IsGuest || claims.Role == "guest" {
+			response.Error(c, appErrors.Forbidden(forbiddenMsg))
+			c.Abort()
+			return
+		}
+
+		if _, exists := allowed[claims.Role]; !exists {
+			response.Error(c, appErrors.Forbidden(forbiddenMsg))
+			c.Abort()
+			return
+		}
+
+		c.Next()
+	}
+}
+
+// AdminOnly restringe el acceso exclusivamente a cuentas con rol admin.
+func AdminOnly() gin.HandlerFunc {
+	return RequireRoles("Acceso denegado. No tiene permisos de administrador.", "admin")
+}
+
+// ModeratorOrAdmin restringe el acceso a cuentas con rol moderator o admin.
+func ModeratorOrAdmin() gin.HandlerFunc {
+	return RequireRoles("Acceso denegado. No tiene permisos de moderador o administrador.", "admin", "moderator")
+}
+
 // GetClaims extrae los claims JWT validados desde el contexto de Gin.
 func GetClaims(c *gin.Context) (*security.TokenClaims, bool) {
 	val, exists := c.Get(claimsContextKey)
