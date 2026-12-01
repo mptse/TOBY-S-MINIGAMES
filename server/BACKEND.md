@@ -240,3 +240,25 @@ Todas las respuestas expuestas por los handlers deben utilizar el formato unific
    - Si está libre, el servidor añade un discriminador efímero (`#xxxx`) al `nickname` y al `display_name` (o genera `Invitado_xxxx` / `invitado_xxxx` si viene vacío) y expone ambos en el JWT (`TokenClaims.Nickname` y `TokenClaims.DisplayName`).
 3. **Actualización de perfil (`PATCH /api/v1/users/me`):**
    - Cambiar solo el estilo del propio nombre (mismo `nickname` canónico) se permite sin conflicto; intentar usar el `nickname` canónico de otro jugador responde `409 CONFLICT`.
+
+---
+
+## 12. Contratos de Reseñas (`reviews`), Reportes (`reports`) y Gestión Administrativa (`admin`)
+
+1. **Middlewares de Rol (`internal/shared/middleware/auth.go`):**
+   - `AdminOnly`: restringe a `role == "admin"`, devolviendo `403 FORBIDDEN` con `"Acceso denegado. No tiene permisos de administrador."`.
+   - `ModeratorOrAdmin`: restringe a `role IN ("admin", "moderator")`.
+2. **Reseñas (`reviews` — HU-08):**
+   - `GET /api/v1/games/:slug/reviews` (Pública): retorna `{ "average_rating", "total_count", "reviews" }` ordenadas por `created_at DESC` con `display_name` del autor.
+   - `POST /api/v1/games/:slug/reviews` (`PlayerOnly`): requiere `rating` (`1..5`) y `comment` no vacío.
+   - `PATCH /api/v1/reviews/:id` y `DELETE /api/v1/reviews/:id` (`PlayerOnly`): solo el autor (`review.player_id == currentPlayerID`); si pertenece a otro jugador retorna `403 FORBIDDEN`.
+   - `DELETE /api/v1/admin/reviews/:id` (`ModeratorOrAdmin`): eliminación por moderación.
+3. **Reportes (`reports` — SRS 3.2 #11):**
+   - `POST /api/v1/reports` (`PlayerOnly`): recibe `{ "game_slug"?, "description" }` y crea el reporte en estado `pending`.
+   - `GET /api/v1/users/me/reports` (`PlayerOnly`): lista los reportes del jugador autenticado.
+   - `GET /api/v1/admin/reports` (`ModeratorOrAdmin`): lista reportes con filtro opcional `?status=pending|in_review|reviewed|resolved|dismissed`.
+   - `PATCH /api/v1/admin/reports/:id/status` (`ModeratorOrAdmin`): actualiza el estado del reporte.
+4. **Administración de Roles y Catálogo (`AdminOnly` — HT-03, HT-18):**
+   - `PATCH /api/v1/admin/players/:id/role`: asigna `player`, `moderator` o `admin`.
+   - `POST /api/v1/admin/games`: crea un nuevo minijuego en el catálogo (`409 CONFLICT` si el `name_slug` ya existe).
+   - `PATCH /api/v1/admin/games/:slug`: actualiza metadatos o `is_active` para activar/desactivar juegos en caliente.
