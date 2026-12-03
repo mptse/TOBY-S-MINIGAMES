@@ -16,11 +16,15 @@ type MatchFilter struct {
 
 // RecordedMatchResult resume los totales actualizados tras persistir una partida.
 type RecordedMatchResult struct {
-	MatchID       uuid.UUID
-	TotalExp      int
-	TotalTobycoin int
-	HighestScore  int
-	MatchesPlayed int
+	MatchID          uuid.UUID
+	ScoreObtained    int
+	XPEarned         int
+	TobycoinsEarned  int
+	TotalExp         int
+	TotalTobycoin    int
+	HighestScore     int
+	MatchesPlayed    int
+	IdempotentReplay bool
 }
 
 // MatchHistoryRepository define las operaciones de persistencia para el historial de partidas.

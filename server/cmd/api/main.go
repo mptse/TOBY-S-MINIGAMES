@@ -2,9 +2,13 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
+	"net/http"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/toby-minigames/server/internal/infrastructure/config"
@@ -25,6 +29,9 @@ func main() {
 	}
 	if cfg.JWTSecret == "" {
 		log.Fatal("[FATAL] JWT_SECRET must be configured")
+	}
+	if cfg.Environment != "development" && (cfg.JWTSecret == "your_jwt_secret" || len(cfg.JWTSecret) < 32) {
+		log.Fatal("[FATAL] JWT_SECRET must be at least 32 characters and non-default outside development")
 	}
 
 	db, err := database.NewConnection(cfg.DatabaseURL, cfg.Environment, database.DefaultPoolConfig())
@@ -49,11 +56,40 @@ func main() {
 		log.Fatalf("[FATAL] Failed to initialize storage: %v", err)
 	}
 
-	router := httpserver.NewRouterWithStorage(db, jwtMgr, cfg.Environment, blobStorage, localUploadDir)
-	log.Printf("[OK] HTTP server listening on :%s", cfg.Port)
+	router := httpserver.NewRouterWithOptions(db, jwtMgr, httpserver.RouterOptions{
+		Environment:        cfg.Environment,
+		BlobStorage:        blobStorage,
+		LocalUploadDir:     localUploadDir,
+		CORSAllowedOrigins: cfg.CORSAllowedOrigins,
+		RequireMatchToken:  cfg.RequireMatchToken,
+	})
 
-	if err := router.Run(":" + cfg.Port); err != nil {
-		log.Fatalf("[FATAL] Server terminated with error: %v", err)
+	srv := &http.Server{
+		Addr:              ":" + cfg.Port,
+		Handler:           router,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+
+	sigCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	go func() {
+		log.Printf("[OK] HTTP server listening on :%s", cfg.Port)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatalf("[FATAL] Server terminated with error: %v", err)
+		}
+	}()
+
+	<-sigCtx.Done()
+	log.Println("[INFO] Shutdown signal received, draining connections...")
+
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer shutdownCancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		log.Printf("[WARN] Graceful shutdown completed with error: %v", err)
 	}
 }
 
@@ -63,6 +99,9 @@ func initStorage(cfg *config.Config) (storage.BlobStorage, string, error) {
 		store, err := localstorage.New(cfg.StorageLocalDir, cfg.StoragePublicURL)
 		if err != nil {
 			return nil, "", err
+		}
+		if cfg.StorageSigningSecret != "" {
+			store.WithSigningSecret(cfg.StorageSigningSecret)
 		}
 		dir := cfg.StorageLocalDir
 		if strings.TrimSpace(dir) == "" {

@@ -11,17 +11,22 @@ func (m *PlayerModel) ToDomain() *domain.Player {
 	if displayName == "" {
 		displayName = m.Nickname
 	}
+	tokenVersion := m.TokenVersion
+	if tokenVersion < 1 {
+		tokenVersion = 1
+	}
 	return &domain.Player{
-		ID:          m.PlayerID,
-		Email:       m.Email,
-		Password:    m.Password,
-		Nickname:    m.Nickname,
-		DisplayName: displayName,
-		Bio:         m.Bio,
-		Role:        domain.PlayerRole(m.Role),
-		Exp:         m.Exp,
-		Tobycoin:    m.Tobycoin,
-		AvatarPath:  m.AvatarPath,
+		ID:           m.PlayerID,
+		Email:        m.Email,
+		Password:     m.Password,
+		Nickname:     m.Nickname,
+		DisplayName:  displayName,
+		Bio:          m.Bio,
+		Role:         domain.PlayerRole(m.Role),
+		Exp:          m.Exp,
+		Tobycoin:     m.Tobycoin,
+		AvatarPath:   m.AvatarPath,
+		TokenVersion: tokenVersion,
 	}
 }
 
@@ -31,17 +36,22 @@ func FromDomainPlayer(p *domain.Player) *PlayerModel {
 	if displayName == "" {
 		displayName = p.Nickname
 	}
+	tokenVersion := p.TokenVersion
+	if tokenVersion < 1 {
+		tokenVersion = 1
+	}
 	return &PlayerModel{
-		PlayerID:    p.ID,
-		Email:       p.Email,
-		Password:    p.Password,
-		Nickname:    p.Nickname,
-		DisplayName: displayName,
-		Bio:         p.Bio,
-		Role:        string(p.Role),
-		Exp:         p.Exp,
-		Tobycoin:    p.Tobycoin,
-		AvatarPath:  p.AvatarPath,
+		PlayerID:     p.ID,
+		Email:        p.Email,
+		Password:     p.Password,
+		Nickname:     p.Nickname,
+		DisplayName:  displayName,
+		Bio:          p.Bio,
+		Role:         string(p.Role),
+		Exp:          p.Exp,
+		Tobycoin:     p.Tobycoin,
+		AvatarPath:   p.AvatarPath,
+		TokenVersion: tokenVersion,
 	}
 }
 

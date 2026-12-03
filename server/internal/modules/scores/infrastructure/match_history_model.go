@@ -15,6 +15,7 @@ type MatchHistoryModel struct {
 	ScoreObtained   int       `gorm:"column:score_obtained;not null;default:0"`
 	XPEarned        int       `gorm:"column:xp_earned;not null;default:0"`
 	TobycoinsEarned int       `gorm:"column:tobycoins_earned;not null;default:0"`
+	ClientMatchID   *string   `gorm:"column:client_match_id;type:varchar(100)"`
 	PlayedAt        time.Time `gorm:"column:played_at;type:timestamptz;not null"`
 }
 

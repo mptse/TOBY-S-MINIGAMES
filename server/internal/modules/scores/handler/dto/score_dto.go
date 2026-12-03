@@ -8,12 +8,31 @@ import (
 	scoresDomain "github.com/toby-minigames/server/internal/modules/scores/domain"
 )
 
+// StartMatchSessionRequest representa el payload de inicio de partida.
+type StartMatchSessionRequest struct {
+	GameSlug string `json:"game_slug" binding:"required"`
+	GameMode string `json:"game_mode"`
+}
+
+// StartMatchSessionResponse representa la sesion firmada de partida.
+type StartMatchSessionResponse struct {
+	SessionID  string    `json:"session_id"`
+	MatchToken string    `json:"match_token"`
+	GameSlug   string    `json:"game_slug"`
+	GameMode   string    `json:"game_mode"`
+	IssuedAt   time.Time `json:"issued_at"`
+	ExpiresAt  time.Time `json:"expires_at"`
+}
+
 // RecordScoreRequest representa el payload de entrada al finalizar una partida.
 type RecordScoreRequest struct {
-	GameSlug string         `json:"game_slug" binding:"required"`
-	GameMode string         `json:"game_mode"`
-	Score    int            `json:"score"`
-	GameData map[string]any `json:"game_data"`
+	GameSlug        string         `json:"game_slug" binding:"required"`
+	GameMode        string         `json:"game_mode"`
+	Score           int            `json:"score"`
+	DurationSeconds float64        `json:"duration_seconds"`
+	GameData        map[string]any `json:"game_data"`
+	MatchToken      string         `json:"match_token"`
+	ClientMatchID   string         `json:"client_match_id"`
 }
 
 // RecordScoreResponse representa la respuesta unificada tras registrar o simular un puntaje.

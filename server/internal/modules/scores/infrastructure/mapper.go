@@ -14,6 +14,7 @@ func (m *MatchHistoryModel) ToDomain() *domain.MatchHistory {
 		ScoreObtained:   m.ScoreObtained,
 		XPEarned:        m.XPEarned,
 		TobycoinsEarned: m.TobycoinsEarned,
+		ClientMatchID:   m.ClientMatchID,
 		PlayedAt:        m.PlayedAt,
 	}
 }
@@ -28,6 +29,7 @@ func FromDomainMatchHistory(mh *domain.MatchHistory) *MatchHistoryModel {
 		ScoreObtained:   mh.ScoreObtained,
 		XPEarned:        mh.XPEarned,
 		TobycoinsEarned: mh.TobycoinsEarned,
+		ClientMatchID:   mh.ClientMatchID,
 		PlayedAt:        mh.PlayedAt,
 	}
 }

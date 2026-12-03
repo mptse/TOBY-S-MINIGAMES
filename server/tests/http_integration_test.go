@@ -853,14 +853,33 @@ func TestHTTPIntegration_ReviewsReportsAndAdmin(t *testing.T) {
 		t.Fatalf("expected exact 403 admin message, got %d (%s)", rec.Code, rec.Body.String())
 	}
 
-	// 5. Admin promotes Player B to moderator, then Player B moderates report & review
+	// 5. Admin promotes Player B to moderator; old Player B token is revoked (401), new login succeeds
 	rec, _ = doJSONRequest(t, router, http.MethodPatch, "/api/v1/admin/players/"+regB.Player.PlayerID+"/role", map[string]any{
 		"role": "moderator",
 	}, adminToken)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200 promoting player B, got %d (%s)", rec.Code, rec.Body.String())
 	}
-	modToken, _ := jwtMgr.GeneratePlayerToken(regB.Player.PlayerID, string(usersDomain.RoleModerator))
+
+	rec, _ = doJSONRequest(t, router, http.MethodPatch, "/api/v1/admin/reports/"+createdReport.ReportID+"/status", map[string]any{
+		"status": "resolved",
+	}, regB.Token)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for stale pre-promotion token, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	rec, env = doJSONRequest(t, router, http.MethodPost, "/api/v1/auth/login", map[string]any{
+		"email":    "rev_b_" + suffix + "@example.com",
+		"password": "password123",
+	}, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 logging in promoted moderator, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	var modLogin struct {
+		Token string `json:"token"`
+	}
+	_ = json.Unmarshal(env.Data, &modLogin)
+	modToken := modLogin.Token
 
 	rec, _ = doJSONRequest(t, router, http.MethodPatch, "/api/v1/admin/reports/"+createdReport.ReportID+"/status", map[string]any{
 		"status": "resolved",
@@ -969,12 +988,29 @@ func TestHTTPIntegration_AvatarUpload(t *testing.T) {
 		t.Fatalf("unexpected avatar_path: %q", playerOut.AvatarPath)
 	}
 
-	// Verify static serving of uploaded file
+	// Verify static serving of uploaded file and blocking of .meta / directory listing
 	staticReq := httptest.NewRequest(http.MethodGet, playerOut.AvatarPath, nil)
 	staticRec := httptest.NewRecorder()
 	router.ServeHTTP(staticRec, staticReq)
 	if staticRec.Code != http.StatusOK || !bytes.Equal(staticRec.Body.Bytes(), pngPayload) {
 		t.Fatalf("expected 200 and matching PNG bytes at %s, got %d", playerOut.AvatarPath, staticRec.Code)
+	}
+	if staticRec.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Errorf("expected X-Content-Type-Options=nosniff, got %q", staticRec.Header().Get("X-Content-Type-Options"))
+	}
+
+	metaReq := httptest.NewRequest(http.MethodGet, strings.Replace(playerOut.AvatarPath, "/uploads/", "/uploads/.meta/", 1)+".json", nil)
+	metaRec := httptest.NewRecorder()
+	router.ServeHTTP(metaRec, metaReq)
+	if metaRec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for .meta access, got %d", metaRec.Code)
+	}
+
+	dirReq := httptest.NewRequest(http.MethodGet, "/uploads/avatars/", nil)
+	dirRec := httptest.NewRecorder()
+	router.ServeHTTP(dirRec, dirReq)
+	if dirRec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for directory listing, got %d", dirRec.Code)
 	}
 
 	// 2. Reject unsupported MIME type (text/plain)

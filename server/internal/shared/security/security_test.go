@@ -2,6 +2,7 @@ package security
 
 import (
 	"testing"
+	"time"
 )
 
 func TestPasswordHashing(t *testing.T) {
@@ -54,5 +55,32 @@ func TestJWTManager_GuestToken(t *testing.T) {
 	}
 	if !guestClaims.IsGuest || guestClaims.Role != "guest" || guestClaims.Nickname != "invitado_1234" || guestClaims.DisplayName != "Invitado_1234" {
 		t.Errorf("unexpected guest claims: %+v", guestClaims)
+	}
+}
+
+func TestJWTManager_MatchTokenSeparation(t *testing.T) {
+	mgr, err := NewJWTManager("test", 24)
+	if err != nil {
+		t.Fatalf("unexpected error creating JWTManager: %v", err)
+	}
+
+	matchToken, claims, err := mgr.GenerateMatchToken("player-uuid-1", "trivia", "standard", "sess-123", 10*time.Minute)
+	if err != nil {
+		t.Fatalf("GenerateMatchToken() error = %v", err)
+	}
+	if claims.SessionID != "sess-123" || claims.GameSlug != "trivia" {
+		t.Fatalf("unexpected match claims: %+v", claims)
+	}
+
+	verified, err := mgr.VerifyMatchToken(matchToken)
+	if err != nil {
+		t.Fatalf("VerifyMatchToken() error = %v", err)
+	}
+	if verified.Subject != "player-uuid-1" || verified.SessionID != "sess-123" {
+		t.Errorf("unexpected verified match claims: %+v", verified)
+	}
+
+	if _, err := mgr.VerifyToken(matchToken); err == nil {
+		t.Error("VerifyToken() should reject a match token")
 	}
 }

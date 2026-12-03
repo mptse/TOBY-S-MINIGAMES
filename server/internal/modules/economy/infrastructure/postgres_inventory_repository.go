@@ -144,6 +144,21 @@ func (r *PostgresInventoryRepository) SetEquipStatus(ctx context.Context, player
 	var result domain.EquipResult
 
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var lockedPlayer struct {
+			PlayerID   uuid.UUID `gorm:"column:player_id"`
+			AvatarPath string    `gorm:"column:avatar_path"`
+		}
+		if err := tx.Table("players").
+			Clauses(clause.Locking{Strength: "UPDATE"}).
+			Select("player_id, avatar_path").
+			Where("player_id = ?", playerID).
+			Take(&lockedPlayer).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return domain.ErrPlayerNotFound
+			}
+			return fmt.Errorf("failed to lock player row: %w", err)
+		}
+
 		var row struct {
 			InventoryID   uuid.UUID      `gorm:"column:inventory_id"`
 			ItemID        uuid.UUID      `gorm:"column:item_id"`
@@ -162,28 +177,38 @@ func (r *PostgresInventoryRepository) SetEquipStatus(ctx context.Context, player
 			return fmt.Errorf("failed to load inventory item: %w", err)
 		}
 
-		var avatarPath string
-		if row.CategoriaSlug == "avatar" && equip {
+		if equip {
 			if err := tx.Exec(`
 				UPDATE inventories
 				SET is_equiped = FALSE
 				WHERE player_id = ?
 				  AND item_id <> ?
-				  AND item_id IN (SELECT item_id FROM items WHERE categoria_slug = 'avatar')
-			`, playerID, itemID).Error; err != nil {
-				return fmt.Errorf("failed to unequip other avatars: %w", err)
+				  AND item_id IN (SELECT item_id FROM items WHERE categoria_slug = ?)
+			`, playerID, itemID, row.CategoriaSlug).Error; err != nil {
+				return fmt.Errorf("failed to unequip other items in category: %w", err)
 			}
+		}
 
+		var avatarPath string
+		if row.CategoriaSlug == "avatar" {
 			meta, err := database.JSONBToMap(row.Metadata)
 			if err != nil {
 				return fmt.Errorf("failed to parse avatar metadata: %w", err)
 			}
-			if rawPath, ok := meta["asset_path"].(string); ok && rawPath != "" {
+			rawPath, _ := meta["asset_path"].(string)
+			if equip && rawPath != "" {
 				avatarPath = rawPath
 				if err := tx.Table("players").
 					Where("player_id = ?", playerID).
 					Update("avatar_path", avatarPath).Error; err != nil {
 					return fmt.Errorf("failed to update player avatar_path: %w", err)
+				}
+			} else if !equip && rawPath != "" && lockedPlayer.AvatarPath == rawPath {
+				avatarPath = "default_avatar.png"
+				if err := tx.Table("players").
+					Where("player_id = ?", playerID).
+					Update("avatar_path", avatarPath).Error; err != nil {
+					return fmt.Errorf("failed to reset player avatar_path: %w", err)
 				}
 			}
 		}
@@ -207,4 +232,18 @@ func (r *PostgresInventoryRepository) SetEquipStatus(ctx context.Context, player
 	}
 
 	return &result, nil
+}
+
+// PlayerOwnsAvatar verifica si el jugador posee en su inventario un avatar cuyo metadata.asset_path coincida.
+func (r *PostgresInventoryRepository) PlayerOwnsAvatar(ctx context.Context, playerID uuid.UUID, assetPath string) (bool, error) {
+	var count int64
+	err := r.db.WithContext(ctx).
+		Table("inventories inv").
+		Joins("JOIN items i ON i.item_id = inv.item_id").
+		Where("inv.player_id = ? AND i.categoria_slug = 'avatar' AND i.metadata->>'asset_path' = ?", playerID, assetPath).
+		Count(&count).Error
+	if err != nil {
+		return false, fmt.Errorf("failed to verify avatar ownership: %w", err)
+	}
+	return count > 0, nil
 }

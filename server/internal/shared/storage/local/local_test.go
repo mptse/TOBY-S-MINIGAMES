@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -120,5 +121,45 @@ func TestStorage_Validation(t *testing.T) {
 	}
 	if _, err := store.Stat(ctx, ""); err == nil {
 		t.Error("Stat() with empty path expected error")
+	}
+}
+
+func TestStorage_SignedURLAndDeletePrefix(t *testing.T) {
+	ctx := context.Background()
+	store, err := New(t.TempDir(), "http://localhost:8080/uploads")
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	store.WithSigningSecret("super-secret-signing-key")
+
+	if _, err := store.Put(ctx, "games/trivia/v-100/index.html", strings.NewReader("<h1>1</h1>"), nil); err != nil {
+		t.Fatalf("Put() error = %v", err)
+	}
+	if _, err := store.Put(ctx, "games/trivia/v-100/js/main.js", strings.NewReader("console.log(1)"), nil); err != nil {
+		t.Fatalf("Put() error = %v", err)
+	}
+
+	signed, err := store.SignedURL(ctx, "games/trivia/v-100/index.html", 5*time.Minute)
+	if err != nil {
+		t.Fatalf("SignedURL() error = %v", err)
+	}
+	parsed, err := url.Parse(signed)
+	if err != nil {
+		t.Fatalf("url.Parse() error = %v", err)
+	}
+	exp := parsed.Query().Get("expires")
+	sig := parsed.Query().Get("sig")
+	if !store.VerifySignedURL("games/trivia/v-100/index.html", exp, sig) {
+		t.Errorf("VerifySignedURL() = false for valid signature")
+	}
+	if store.VerifySignedURL("games/trivia/v-100/js/main.js", exp, sig) {
+		t.Errorf("VerifySignedURL() = true for mismatched path")
+	}
+
+	if err := store.DeletePrefix(ctx, "games/trivia/v-100"); err != nil {
+		t.Fatalf("DeletePrefix() error = %v", err)
+	}
+	if _, err := store.Stat(ctx, "games/trivia/v-100/index.html"); !errors.Is(err, storage.ErrNotFound) {
+		t.Errorf("Stat() after DeletePrefix = %v, want ErrNotFound", err)
 	}
 }

@@ -2,41 +2,83 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	gamesDomain "github.com/toby-minigames/server/internal/modules/games/domain"
 	scoresDomain "github.com/toby-minigames/server/internal/modules/scores/domain"
 	appErrors "github.com/toby-minigames/server/internal/shared/errors"
+	"github.com/toby-minigames/server/internal/shared/security"
 )
 
 const (
-	maxXPPerMatch    = 500
-	minPositiveXP    = 5
-	maxCoinsPerMatch = 100
-	minPositiveCoins = 1
+	maxXPPerMatch       = 500
+	minPositiveXP       = 5
+	maxCoinsPerMatch    = 100
+	minPositiveCoins    = 1
+	MaxScorePerMatch    = 1_000_000
+	MaxGameModeLength   = 100
+	MaxGameDataBytes    = 16 * 1024
+	MaxClientMatchIDLen = 100
+	matchTokenTTL       = 2 * time.Hour
+	minMatchElapsed     = 1 * time.Second
 )
 
-// RecordScoreOutput representa el resultado del registro de partida para jugadores e invitados.
-type RecordScoreOutput struct {
-	Persisted       bool
-	MatchID         *uuid.UUID
+// MatchTokenService emite y valida tokens firmados de sesion de partida.
+type MatchTokenService interface {
+	GenerateMatchToken(subject, gameSlug, gameMode, sessionID string, ttl time.Duration) (string, *security.MatchTokenClaims, error)
+	VerifyMatchToken(tokenStr string) (*security.MatchTokenClaims, error)
+}
+
+// MatchSessionOutput representa la sesion firmada emitida al iniciar una partida.
+type MatchSessionOutput struct {
+	SessionID  string
+	MatchToken string
+	GameSlug   string
+	GameMode   string
+	IssuedAt   time.Time
+	ExpiresAt  time.Time
+}
+
+// RecordScoreInput encapsula los parametros de entrada para registrar una partida.
+type RecordScoreInput struct {
+	PlayerID        uuid.UUID
+	SubjectID       string
+	IsGuest         bool
 	GameSlug        string
 	GameMode        string
 	Score           int
-	XPEarned        int
-	TobycoinsEarned int
-	TotalExp        *int
-	TotalTobycoin   *int
-	HighestScore    *int
-	MatchesPlayed   *int
+	DurationSeconds float64
+	GameData        map[string]any
+	MatchToken      string
+	ClientMatchID   string
+}
+
+// RecordScoreOutput representa el resultado del registro de partida para jugadores e invitados.
+type RecordScoreOutput struct {
+	Persisted        bool
+	IdempotentReplay bool
+	MatchID          *uuid.UUID
+	GameSlug         string
+	GameMode         string
+	Score            int
+	XPEarned         int
+	TobycoinsEarned  int
+	TotalExp         *int
+	TotalTobycoin    *int
+	HighestScore     *int
+	MatchesPlayed    *int
 }
 
 // ScoreService orquesta la validacion, calculo de recompensas y registro de puntajes.
 type ScoreService struct {
-	matchRepo scoresDomain.MatchHistoryRepository
-	gameRepo  gamesDomain.GameRepository
+	matchRepo         scoresDomain.MatchHistoryRepository
+	gameRepo          gamesDomain.GameRepository
+	tokenSvc          MatchTokenService
+	requireMatchToken bool
 }
 
 // NewScoreService crea una nueva instancia de ScoreService.
@@ -45,6 +87,62 @@ func NewScoreService(matchRepo scoresDomain.MatchHistoryRepository, gameRepo gam
 		matchRepo: matchRepo,
 		gameRepo:  gameRepo,
 	}
+}
+
+// WithMatchSessionSecurity habilita validacion de match_token firmado e idempotencia por sesion.
+func (s *ScoreService) WithMatchSessionSecurity(tokenSvc MatchTokenService, requireToken bool) *ScoreService {
+	s.tokenSvc = tokenSvc
+	s.requireMatchToken = requireToken
+	return s
+}
+
+// StartMatchSession emite un token firmado de corta duracion para iniciar una partida en un juego activo.
+func (s *ScoreService) StartMatchSession(ctx context.Context, subjectID, gameSlug, gameMode string) (*MatchSessionOutput, error) {
+	if s.tokenSvc == nil {
+		return nil, appErrors.Internal("match session signing is not configured")
+	}
+	if strings.TrimSpace(subjectID) == "" {
+		return nil, appErrors.Unauthorized("missing player subject")
+	}
+
+	gameSlug = strings.TrimSpace(gameSlug)
+	if gameSlug == "" {
+		return nil, appErrors.Validation("game_slug is required", nil)
+	}
+
+	game, err := s.gameRepo.FindBySlug(ctx, gameSlug)
+	if err != nil {
+		if errors.Is(err, gamesDomain.ErrGameNotFound) {
+			return nil, appErrors.NotFound("game not found")
+		}
+		return nil, appErrors.Internal("failed to fetch game")
+	}
+	if !game.IsActive {
+		return nil, appErrors.NotFound("game is not active")
+	}
+
+	gameMode = strings.TrimSpace(gameMode)
+	if gameMode == "" {
+		gameMode = "standard"
+	}
+	if len(gameMode) > MaxGameModeLength {
+		return nil, appErrors.Validation("game_mode exceeds maximum length of 100 characters", nil)
+	}
+
+	sessionID := uuid.NewString()
+	token, claims, err := s.tokenSvc.GenerateMatchToken(subjectID, game.Slug, gameMode, sessionID, matchTokenTTL)
+	if err != nil {
+		return nil, appErrors.Internal("failed to generate match session token")
+	}
+
+	return &MatchSessionOutput{
+		SessionID:  sessionID,
+		MatchToken: token,
+		GameSlug:   game.Slug,
+		GameMode:   gameMode,
+		IssuedAt:   claims.IssuedAt.Time,
+		ExpiresAt:  claims.ExpiresAt.Time,
+	}, nil
 }
 
 // CalculateRewards calcula de forma determinista XP y Tobycoins a partir del puntaje obtenido.
@@ -81,15 +179,48 @@ func (s *ScoreService) RecordScore(
 	score int,
 	gameData map[string]any,
 ) (*RecordScoreOutput, error) {
-	if score < 0 {
-		return nil, appErrors.Validation("score cannot be negative", map[string]string{
-			"score": "must be greater than or equal to 0",
+	subjectID := playerID.String()
+	if playerID == uuid.Nil {
+		subjectID = ""
+	}
+	return s.RecordScoreWithInput(ctx, RecordScoreInput{
+		PlayerID:  playerID,
+		SubjectID: subjectID,
+		IsGuest:   isGuest,
+		GameSlug:  gameSlug,
+		GameMode:  gameMode,
+		Score:     score,
+		GameData:  gameData,
+	})
+}
+
+// RecordScoreWithInput valida limites, match_token e idempotencia antes de persistir el resultado.
+func (s *ScoreService) RecordScoreWithInput(ctx context.Context, input RecordScoreInput) (*RecordScoreOutput, error) {
+	if input.Score < 0 || input.Score > MaxScorePerMatch {
+		return nil, appErrors.Validation("score out of allowed range", map[string]any{
+			"min": 0,
+			"max": MaxScorePerMatch,
 		})
 	}
+	if input.DurationSeconds < 0 {
+		return nil, appErrors.Validation("duration_seconds cannot be negative", nil)
+	}
 
-	gameSlug = strings.TrimSpace(gameSlug)
+	gameSlug := strings.TrimSpace(input.GameSlug)
 	if gameSlug == "" {
 		return nil, appErrors.Validation("game_slug is required", nil)
+	}
+
+	gameMode := strings.TrimSpace(input.GameMode)
+	if gameMode == "" {
+		gameMode = "standard"
+	}
+	if len(gameMode) > MaxGameModeLength {
+		return nil, appErrors.Validation("game_mode exceeds maximum length of 100 characters", nil)
+	}
+
+	if err := validateGameDataSize(input.GameData); err != nil {
+		return nil, err
 	}
 
 	game, err := s.gameRepo.FindBySlug(ctx, gameSlug)
@@ -103,47 +234,92 @@ func (s *ScoreService) RecordScore(
 		return nil, appErrors.NotFound("game is not active")
 	}
 
-	gameMode = strings.TrimSpace(gameMode)
-	if gameMode == "" {
-		gameMode = "standard"
+	clientMatchID := strings.TrimSpace(input.ClientMatchID)
+	if len(clientMatchID) > MaxClientMatchIDLen {
+		return nil, appErrors.Validation("client_match_id exceeds maximum length of 100 characters", nil)
 	}
 
-	xpEarned, coinsEarned := CalculateRewards(score)
+	matchToken := strings.TrimSpace(input.MatchToken)
+	if s.requireMatchToken && matchToken == "" {
+		return nil, appErrors.Validation("match_token is required", nil)
+	}
+	if matchToken != "" {
+		if s.tokenSvc == nil {
+			return nil, appErrors.Internal("match token verification is not configured")
+		}
+		claims, err := s.tokenSvc.VerifyMatchToken(matchToken)
+		if err != nil {
+			return nil, appErrors.Unauthorized("invalid or expired match_token")
+		}
+		if claims.Subject != input.SubjectID || claims.GameSlug != game.Slug {
+			return nil, appErrors.Forbidden("match_token does not match player or game")
+		}
+		if claims.IssuedAt != nil {
+			elapsed := time.Since(claims.IssuedAt.Time)
+			if input.Score > 0 && elapsed < minMatchElapsed {
+				return nil, appErrors.Validation("match duration too short for submitted score", nil)
+			}
+			if input.DurationSeconds > elapsed.Seconds()+15 {
+				return nil, appErrors.Validation("reported duration exceeds elapsed session time", nil)
+			}
+		}
+		clientMatchID = claims.SessionID
+	}
 
-	if isGuest {
+	xpEarned, coinsEarned := CalculateRewards(input.Score)
+
+	if input.IsGuest {
 		return &RecordScoreOutput{
 			Persisted:       false,
 			GameSlug:        game.Slug,
 			GameMode:        gameMode,
-			Score:           score,
+			Score:           input.Score,
 			XPEarned:        xpEarned,
 			TobycoinsEarned: coinsEarned,
 		}, nil
 	}
 
-	match, err := scoresDomain.NewMatchHistory(playerID, game.ID, gameMode, score, xpEarned, coinsEarned)
+	match, err := scoresDomain.NewMatchHistory(input.PlayerID, game.ID, gameMode, input.Score, xpEarned, coinsEarned)
 	if err != nil {
 		return nil, appErrors.Validation(err.Error(), nil)
 	}
+	if clientMatchID != "" {
+		match.ClientMatchID = &clientMatchID
+	}
 
-	recorded, err := s.matchRepo.RecordMatchTransaction(ctx, match, gameData)
+	recorded, err := s.matchRepo.RecordMatchTransaction(ctx, match, input.GameData)
 	if err != nil {
 		return nil, appErrors.Internal("failed to record match score")
 	}
 
 	return &RecordScoreOutput{
-		Persisted:       true,
-		MatchID:         &recorded.MatchID,
-		GameSlug:        game.Slug,
-		GameMode:        match.GameMode,
-		Score:           score,
-		XPEarned:        xpEarned,
-		TobycoinsEarned: coinsEarned,
-		TotalExp:        &recorded.TotalExp,
-		TotalTobycoin:   &recorded.TotalTobycoin,
-		HighestScore:    &recorded.HighestScore,
-		MatchesPlayed:   &recorded.MatchesPlayed,
+		Persisted:        true,
+		IdempotentReplay: recorded.IdempotentReplay,
+		MatchID:          &recorded.MatchID,
+		GameSlug:         game.Slug,
+		GameMode:         match.GameMode,
+		Score:            recorded.ScoreObtained,
+		XPEarned:         recorded.XPEarned,
+		TobycoinsEarned:  recorded.TobycoinsEarned,
+		TotalExp:         &recorded.TotalExp,
+		TotalTobycoin:    &recorded.TotalTobycoin,
+		HighestScore:     &recorded.HighestScore,
+		MatchesPlayed:    &recorded.MatchesPlayed,
 	}, nil
+}
+
+func validateGameDataSize(gameData map[string]any) error {
+	if len(gameData) == 0 {
+		return nil
+	}
+	raw, err := json.Marshal(gameData)
+	if err != nil {
+		return appErrors.Validation("invalid game_data payload", err.Error())
+	}
+	if len(raw) > MaxGameDataBytes {
+		return appErrors.Validation("game_data exceeds maximum size of 16KB", nil)
+	}
+	return nil
 }
 
 // ListMyMatches retorna el historial de partidas del jugador aplicando filtros opcionales.

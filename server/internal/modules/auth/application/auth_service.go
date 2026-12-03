@@ -38,9 +38,9 @@ type GuestSession struct {
 func (s *AuthService) Register(ctx context.Context, email, password, nickname string) (string, *usersDomain.Player, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 
-	if email == "" || !strings.Contains(email, "@") || len(password) < 6 {
+	if email == "" || len(email) > 255 || !strings.Contains(email, "@") || len(password) < 6 || len(password) > 72 {
 		return "", nil, appErrors.Validation("invalid registration fields", map[string]string{
-			"requirements": "valid email, password >= 6 chars, and valid nickname are required",
+			"requirements": "valid email (<=255 chars), password (6..72 chars), and valid nickname are required",
 		})
 	}
 
@@ -85,7 +85,7 @@ func (s *AuthService) Register(ctx context.Context, email, password, nickname st
 		return "", nil, appErrors.Internal("failed to create player account")
 	}
 
-	token, err := s.jwtMgr.GeneratePlayerToken(player.ID.String(), string(player.Role))
+	token, err := s.jwtMgr.GeneratePlayerTokenWithVersion(player.ID.String(), string(player.Role), player.TokenVersion)
 	if err != nil {
 		return "", nil, appErrors.Internal("failed to generate authentication token")
 	}
@@ -112,7 +112,7 @@ func (s *AuthService) Login(ctx context.Context, email, password string) (string
 		return "", nil, appErrors.Unauthorized("invalid email or password")
 	}
 
-	token, err := s.jwtMgr.GeneratePlayerToken(player.ID.String(), string(player.Role))
+	token, err := s.jwtMgr.GeneratePlayerTokenWithVersion(player.ID.String(), string(player.Role), player.TokenVersion)
 	if err != nil {
 		return "", nil, appErrors.Internal("failed to generate authentication token")
 	}

@@ -26,8 +26,39 @@ func NewScoreHandler(service *application.ScoreService) *ScoreHandler {
 
 // RegisterRoutes registra las rutas de puntajes bajo /api/v1.
 func (h *ScoreHandler) RegisterRoutes(rg *gin.RouterGroup, authMW, playerOnlyMW gin.HandlerFunc) {
+	rg.POST("/scores/sessions", authMW, h.StartSession)
 	rg.POST("/scores", authMW, h.RecordScore)
 	rg.GET("/users/me/matches", authMW, playerOnlyMW, h.ListMyMatches)
+}
+
+// StartSession maneja POST /api/v1/scores/sessions para emitir un match_token firmado.
+func (h *ScoreHandler) StartSession(c *gin.Context) {
+	claims, ok := middleware.GetClaims(c)
+	if !ok {
+		response.Error(c, appErrors.Unauthorized("missing authentication claims"))
+		return
+	}
+
+	var req dto.StartMatchSessionRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Error(c, appErrors.Validation("invalid request payload", err.Error()))
+		return
+	}
+
+	out, err := h.service.StartMatchSession(c.Request.Context(), claims.Subject, req.GameSlug, req.GameMode)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusCreated, dto.StartMatchSessionResponse{
+		SessionID:  out.SessionID,
+		MatchToken: out.MatchToken,
+		GameSlug:   out.GameSlug,
+		GameMode:   out.GameMode,
+		IssuedAt:   out.IssuedAt,
+		ExpiresAt:  out.ExpiresAt,
+	}, "Match session started successfully")
 }
 
 // RecordScore maneja POST /api/v1/scores para jugadores registrados e invitados.
@@ -54,15 +85,23 @@ func (h *ScoreHandler) RecordScore(c *gin.Context) {
 		playerID = parsed
 	}
 
-	out, err := h.service.RecordScore(
-		c.Request.Context(),
-		playerID,
-		claims.IsGuest,
-		req.GameSlug,
-		req.GameMode,
-		req.Score,
-		req.GameData,
-	)
+	clientMatchID := req.ClientMatchID
+	if clientMatchID == "" {
+		clientMatchID = c.GetHeader("Idempotency-Key")
+	}
+
+	out, err := h.service.RecordScoreWithInput(c.Request.Context(), application.RecordScoreInput{
+		PlayerID:        playerID,
+		SubjectID:       claims.Subject,
+		IsGuest:         claims.IsGuest,
+		GameSlug:        req.GameSlug,
+		GameMode:        req.GameMode,
+		Score:           req.Score,
+		DurationSeconds: req.DurationSeconds,
+		GameData:        req.GameData,
+		MatchToken:      req.MatchToken,
+		ClientMatchID:   clientMatchID,
+	})
 	if err != nil {
 		response.Error(c, err)
 		return
@@ -73,6 +112,9 @@ func (h *ScoreHandler) RecordScore(c *gin.Context) {
 	if !out.Persisted {
 		status = http.StatusOK
 		msg = "Guest score simulated (not persisted)"
+	} else if out.IdempotentReplay {
+		status = http.StatusOK
+		msg = "Score already recorded for this session"
 	}
 
 	response.Success(c, status, dto.FromRecordScoreOutput(out), msg)

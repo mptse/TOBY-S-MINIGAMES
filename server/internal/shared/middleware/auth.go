@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"net/http"
 	"strings"
 
@@ -12,8 +13,18 @@ import (
 
 const claimsContextKey = "auth_claims"
 
+// SessionValidator verifica que la sesion de un jugador registrado siga vigente en base de datos.
+type SessionValidator interface {
+	ValidatePlayerSession(ctx context.Context, playerID string, tokenVersion int, claimRole string) (bool, error)
+}
+
 // AuthRequired valida el token Bearer JWT y guarda los claims en el contexto de Gin.
 func AuthRequired(jwtMgr *security.JWTManager) gin.HandlerFunc {
+	return AuthRequiredWithValidator(jwtMgr, nil)
+}
+
+// AuthRequiredWithValidator valida el JWT y, para cuentas registradas, verifica rol y token_version vigentes.
+func AuthRequiredWithValidator(jwtMgr *security.JWTManager, validator SessionValidator) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		authHeader := c.GetHeader("Authorization")
 		if authHeader == "" || !strings.HasPrefix(authHeader, "Bearer ") {
@@ -28,6 +39,20 @@ func AuthRequired(jwtMgr *security.JWTManager) gin.HandlerFunc {
 			response.Error(c, appErrors.Unauthorized("invalid or expired token"))
 			c.Abort()
 			return
+		}
+
+		if validator != nil && !claims.IsGuest && claims.Role != "guest" {
+			valid, err := validator.ValidatePlayerSession(c.Request.Context(), claims.Subject, claims.TokenVersion, claims.Role)
+			if err != nil {
+				response.Error(c, appErrors.Internal("failed to validate player session"))
+				c.Abort()
+				return
+			}
+			if !valid {
+				response.Error(c, appErrors.Unauthorized("session has been revoked or role changed"))
+				c.Abort()
+				return
+			}
 		}
 
 		c.Set(claimsContextKey, claims)
@@ -108,16 +133,45 @@ func GetClaims(c *gin.Context) (*security.TokenClaims, bool) {
 
 // CORS configura las cabeceras de acceso entre origenes para clientes web y mock-client.
 func CORS() gin.HandlerFunc {
+	return CORSWithOrigins(nil)
+}
+
+// CORSWithOrigins configura cabeceras CORS permitiendo origenes explicitos en produccion o '*' si esta vacio.
+func CORSWithOrigins(allowedOrigins []string) gin.HandlerFunc {
+	allowed := make(map[string]struct{}, len(allowedOrigins))
+	for _, o := range allowedOrigins {
+		allowed[strings.TrimRight(strings.TrimSpace(o), "/")] = struct{}{}
+	}
+
 	return func(c *gin.Context) {
-		c.Header("Access-Control-Allow-Origin", "*")
+		if len(allowed) == 0 {
+			c.Header("Access-Control-Allow-Origin", "*")
+		} else if origin := strings.TrimRight(c.GetHeader("Origin"), "/"); origin != "" {
+			if _, ok := allowed[origin]; ok {
+				c.Header("Access-Control-Allow-Origin", origin)
+				c.Header("Vary", "Origin")
+			}
+		}
+
 		c.Header("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE, OPTIONS")
-		c.Header("Access-Control-Allow-Headers", "Origin, Content-Type, Authorization")
+		c.Header("Access-Control-Allow-Headers", "Origin, Content-Type, Authorization, Idempotency-Key")
 
 		if c.Request.Method == http.MethodOptions {
 			c.AbortWithStatus(http.StatusNoContent)
 			return
 		}
 
+		c.Next()
+	}
+}
+
+// MaxJSONBodyBytes limita el tamano maximo del body para peticiones application/json.
+func MaxJSONBodyBytes(limit int64) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		ct := strings.ToLower(c.GetHeader("Content-Type"))
+		if !strings.HasPrefix(ct, "multipart/form-data") && c.Request.Body != nil {
+			c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, limit)
+		}
 		c.Next()
 	}
 }

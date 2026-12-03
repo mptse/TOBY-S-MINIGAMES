@@ -32,16 +32,17 @@ func ParsePlayerRole(raw string) (PlayerRole, error) {
 
 // Player representa la cuenta principal del usuario y su estado de progresion en la plataforma.
 type Player struct {
-	ID          uuid.UUID
-	Email       string
-	Password    string
-	Nickname    string
-	DisplayName string
-	Bio         *string
-	Role        PlayerRole
-	Exp         int
-	Tobycoin    int
-	AvatarPath  string
+	ID           uuid.UUID
+	Email        string
+	Password     string
+	Nickname     string
+	DisplayName  string
+	Bio          *string
+	Role         PlayerRole
+	Exp          int
+	Tobycoin     int
+	AvatarPath   string
+	TokenVersion int
 }
 
 // NewPlayer crea y valida una nueva entidad Player con valores iniciales por defecto.
@@ -50,6 +51,9 @@ func NewPlayer(email, passwordHash, nickname string) (*Player, error) {
 
 	if email == "" {
 		return nil, errors.New("player email cannot be empty")
+	}
+	if len(email) > 255 {
+		return nil, errors.New("player email exceeds maximum length of 255 characters")
 	}
 	if passwordHash == "" {
 		return nil, errors.New("player password hash cannot be empty")
@@ -61,15 +65,16 @@ func NewPlayer(email, passwordHash, nickname string) (*Player, error) {
 	}
 
 	return &Player{
-		ID:          uuid.New(),
-		Email:       email,
-		Password:    passwordHash,
-		Nickname:    canonicalName,
-		DisplayName: displayName,
-		Role:        RolePlayer,
-		Exp:         0,
-		Tobycoin:    0,
-		AvatarPath:  "default_avatar.png",
+		ID:           uuid.New(),
+		Email:        email,
+		Password:     passwordHash,
+		Nickname:     canonicalName,
+		DisplayName:  displayName,
+		Role:         RolePlayer,
+		Exp:          0,
+		Tobycoin:     0,
+		AvatarPath:   "default_avatar.png",
+		TokenVersion: 1,
 	}, nil
 }
 

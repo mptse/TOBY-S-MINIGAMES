@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/toby-minigames/server/internal/modules/games/domain"
 	"gorm.io/gorm"
 )
@@ -23,10 +25,22 @@ func NewPostgresGameRepository(db *gorm.DB) *PostgresGameRepository {
 func (r *PostgresGameRepository) Create(ctx context.Context, game *domain.Game) error {
 	model := FromDomainGame(game)
 	if err := r.db.WithContext(ctx).Create(model).Error; err != nil {
+		if isGameSlugUniqueViolation(err) {
+			return fmt.Errorf("%w: %v", domain.ErrGameSlugTaken, err)
+		}
 		return fmt.Errorf("failed to create game: %w", err)
 	}
 	game.ID = model.GameID
 	return nil
+}
+
+func isGameSlugUniqueViolation(err error) bool {
+	if errors.Is(err, gorm.ErrDuplicatedKey) {
+		return true
+	}
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505" &&
+		(strings.Contains(pgErr.ConstraintName, "slug") || strings.Contains(pgErr.Detail, "name_slug"))
 }
 
 // FindByID busca un minijuego por su identificador numerico junto con sus categorias.

@@ -88,8 +88,13 @@ func writeFileAtomically(fullPath string, data io.Reader) (*writtenFile, error) 
 func (s *Storage) resolvePath(blobPath string) (string, string, error) {
 	normalized := strings.ReplaceAll(strings.TrimSpace(blobPath), "\\", "/")
 	cleanRel := strings.TrimPrefix(path.Clean("/"+normalized), "/")
-	if cleanRel == "" || cleanRel == "." || strings.HasPrefix(cleanRel, ".meta/") || cleanRel == ".meta" {
+	if cleanRel == "" || cleanRel == "." {
 		return "", "", errors.New("storage/local: invalid blob path")
+	}
+	for _, seg := range strings.Split(cleanRel, "/") {
+		if seg == "" || seg == "." || seg == ".." || strings.HasPrefix(seg, ".") {
+			return "", "", errors.New("storage/local: invalid blob path")
+		}
 	}
 
 	fullPath := filepath.Join(s.baseDir, filepath.FromSlash(cleanRel))
@@ -99,6 +104,20 @@ func (s *Storage) resolvePath(blobPath string) (string, string, error) {
 	}
 
 	return cleanRel, fullPath, nil
+}
+
+func pruneEmptyParents(dir, stopAt string) {
+	cleanStop := filepath.Clean(stopAt)
+	for {
+		cleanDir := filepath.Clean(dir)
+		if cleanDir == cleanStop || cleanDir == "." || cleanDir == string(filepath.Separator) {
+			return
+		}
+		if err := os.Remove(cleanDir); err != nil {
+			return
+		}
+		dir = filepath.Dir(cleanDir)
+	}
 }
 
 func (s *Storage) metaPath(cleanRel string) string {

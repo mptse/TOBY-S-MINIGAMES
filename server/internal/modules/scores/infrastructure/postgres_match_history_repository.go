@@ -81,10 +81,29 @@ func (r *PostgresMatchHistoryRepository) RecordMatchTransaction(
 
 	var result domain.RecordedMatchResult
 	result.MatchID = match.ID
+	result.ScoreObtained = match.ScoreObtained
+	result.XPEarned = match.XPEarned
+	result.TobycoinsEarned = match.TobycoinsEarned
 
 	err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Create(FromDomainMatchHistory(match)).Error; err != nil {
-			return fmt.Errorf("failed to insert match history: %w", err)
+		if match.ClientMatchID != nil && *match.ClientMatchID != "" {
+			var insertedID *uuid.UUID
+			res := tx.Raw(`
+				INSERT INTO match_history (match_id, player_id, game_id, game_mode, score_obtained, xp_earned, tobycoins_earned, client_match_id, played_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+				ON CONFLICT (player_id, client_match_id) WHERE client_match_id IS NOT NULL DO NOTHING
+				RETURNING match_id
+			`, match.ID, match.PlayerID, match.GameID, match.GameMode, match.ScoreObtained, match.XPEarned, match.TobycoinsEarned, *match.ClientMatchID, match.PlayedAt).Scan(&insertedID)
+			if res.Error != nil {
+				return fmt.Errorf("failed to insert match history: %w", res.Error)
+			}
+			if res.RowsAffected == 0 || insertedID == nil {
+				return r.loadExistingIdempotentResult(tx, match.PlayerID, match.GameID, *match.ClientMatchID, &result)
+			}
+		} else {
+			if err := tx.Create(FromDomainMatchHistory(match)).Error; err != nil {
+				return fmt.Errorf("failed to insert match history: %w", err)
+			}
 		}
 
 		var profileStats struct {
@@ -136,4 +155,52 @@ func (r *PostgresMatchHistoryRepository) RecordMatchTransaction(
 	}
 
 	return &result, nil
+}
+
+func (r *PostgresMatchHistoryRepository) loadExistingIdempotentResult(
+	tx *gorm.DB,
+	playerID uuid.UUID,
+	gameID int,
+	clientMatchID string,
+	result *domain.RecordedMatchResult,
+) error {
+	var existing MatchHistoryModel
+	if err := tx.Where("player_id = ? AND client_match_id = ?", playerID, clientMatchID).Take(&existing).Error; err != nil {
+		return fmt.Errorf("failed to load existing match for idempotency: %w", err)
+	}
+
+	var profileStats struct {
+		HighestScore  int
+		MatchesPlayed int
+	}
+	if err := tx.Raw(`
+		SELECT highest_score, matches_played
+		FROM game_profiles
+		WHERE player_id = ? AND game_id = ?
+	`, playerID, gameID).Scan(&profileStats).Error; err != nil {
+		return fmt.Errorf("failed to load game profile for idempotency: %w", err)
+	}
+
+	var playerStats struct {
+		Exp      int
+		Tobycoin int
+	}
+	if err := tx.Raw(`
+		SELECT exp, tobycoin
+		FROM players
+		WHERE player_id = ?
+	`, playerID).Scan(&playerStats).Error; err != nil {
+		return fmt.Errorf("failed to load player stats for idempotency: %w", err)
+	}
+
+	result.MatchID = existing.MatchID
+	result.ScoreObtained = existing.ScoreObtained
+	result.XPEarned = existing.XPEarned
+	result.TobycoinsEarned = existing.TobycoinsEarned
+	result.HighestScore = profileStats.HighestScore
+	result.MatchesPlayed = profileStats.MatchesPlayed
+	result.TotalExp = playerStats.Exp
+	result.TotalTobycoin = playerStats.Tobycoin
+	result.IdempotentReplay = true
+	return nil
 }

@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -79,5 +80,43 @@ func TestModeratorOrAdminMiddleware(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("expected 200 for role %q, got %d", allowed, rec.Code)
 		}
+	}
+}
+
+type stubSessionValidator struct {
+	version int
+	role    string
+}
+
+func (s *stubSessionValidator) ValidatePlayerSession(_ context.Context, _ string, tokenVersion int, claimRole string) (bool, error) {
+	return s.version == tokenVersion && s.role == claimRole, nil
+}
+
+func TestAuthRequiredWithValidator_RevokesStaleTokenVersion(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	jwtMgr, _ := security.NewJWTManager("middleware-secret", 24)
+	validator := &stubSessionValidator{version: 2, role: "player"}
+
+	r := gin.New()
+	r.GET("/me", AuthRequiredWithValidator(jwtMgr, validator), func(c *gin.Context) {
+		c.Status(http.StatusOK)
+	})
+
+	staleToken, _ := jwtMgr.GeneratePlayerTokenWithVersion("p-1", "admin", 1)
+	req := httptest.NewRequest(http.MethodGet, "/me", nil)
+	req.Header.Set("Authorization", "Bearer "+staleToken)
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for stale token version/role, got %d", rec.Code)
+	}
+
+	freshToken, _ := jwtMgr.GeneratePlayerTokenWithVersion("p-1", "player", 2)
+	req2 := httptest.NewRequest(http.MethodGet, "/me", nil)
+	req2.Header.Set("Authorization", "Bearer "+freshToken)
+	rec2 := httptest.NewRecorder()
+	r.ServeHTTP(rec2, req2)
+	if rec2.Code != http.StatusOK {
+		t.Fatalf("expected 200 for active token version, got %d", rec2.Code)
 	}
 }

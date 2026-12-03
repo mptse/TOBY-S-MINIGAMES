@@ -80,7 +80,7 @@ func TestAvatarService_UploadAvatar(t *testing.T) {
 		t.Fatalf("AvatarPath = %q, want prefix http://localhost:8080/uploads/avatars/", updated.AvatarPath)
 	}
 
-	firstBlob := extractAvatarBlobPath(updated.AvatarPath)
+	firstBlob := ExtractAvatarBlobPath(updated.AvatarPath)
 	if _, err := store.Stat(ctx, firstBlob); err != nil {
 		t.Fatalf("Stat(%q) error = %v", firstBlob, err)
 	}
@@ -90,7 +90,7 @@ func TestAvatarService_UploadAvatar(t *testing.T) {
 	if err != nil {
 		t.Fatalf("second UploadAvatar() error = %v", err)
 	}
-	secondBlob := extractAvatarBlobPath(updated2.AvatarPath)
+	secondBlob := ExtractAvatarBlobPath(updated2.AvatarPath)
 	if secondBlob == firstBlob {
 		t.Log("same millisecond timestamp; skipping old blob deletion assertion")
 	} else {

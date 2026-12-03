@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"unicode/utf8"
 
 	gamesDomain "github.com/toby-minigames/server/internal/modules/games/domain"
 	appErrors "github.com/toby-minigames/server/internal/shared/errors"
@@ -72,6 +73,10 @@ func (s *GameService) ListCategories(ctx context.Context) ([]*gamesDomain.Catego
 // CreateGame registra un nuevo minijuego en el catalogo validando que su slug no exista.
 func (s *GameService) CreateGame(ctx context.Context, name, slug, description, thumbnailSlug string, isActive *bool) (*gamesDomain.Game, error) {
 	slug = strings.ToLower(strings.TrimSpace(slug))
+	if err := gamesDomain.ValidateSlug(slug); err != nil {
+		return nil, appErrors.Validation(err.Error(), nil)
+	}
+
 	_, err := s.gameRepo.FindBySlug(ctx, slug)
 	if err == nil {
 		return nil, appErrors.Conflict("game slug already exists")
@@ -89,6 +94,9 @@ func (s *GameService) CreateGame(ctx context.Context, name, slug, description, t
 	}
 
 	if err := s.gameRepo.Create(ctx, game); err != nil {
+		if errors.Is(err, gamesDomain.ErrGameSlugTaken) {
+			return nil, appErrors.Conflict("game slug already exists")
+		}
 		return nil, appErrors.Internal("failed to create game")
 	}
 	return game, nil
@@ -109,6 +117,9 @@ func (s *GameService) UpdateGame(ctx context.Context, slug string, name, descrip
 		if trimmed == "" {
 			return nil, appErrors.Validation("game name cannot be empty", nil)
 		}
+		if utf8.RuneCountInString(trimmed) > gamesDomain.MaxGameNameLength {
+			return nil, appErrors.Validation("game name exceeds maximum length of 150 characters", nil)
+		}
 		game.Name = trimmed
 	}
 	if description != nil {
@@ -116,12 +127,18 @@ func (s *GameService) UpdateGame(ctx context.Context, slug string, name, descrip
 		if trimmed == "" {
 			return nil, appErrors.Validation("game description cannot be empty", nil)
 		}
+		if utf8.RuneCountInString(trimmed) > gamesDomain.MaxGameDescriptionLength {
+			return nil, appErrors.Validation("game description exceeds maximum length of 1000 characters", nil)
+		}
 		game.Description = trimmed
 	}
 	if thumbnailSlug != nil {
 		trimmed := strings.TrimSpace(*thumbnailSlug)
 		if trimmed == "" {
 			return nil, appErrors.Validation("game thumbnail_slug cannot be empty", nil)
+		}
+		if len(trimmed) > gamesDomain.MaxGameThumbnailLength {
+			return nil, appErrors.Validation("game thumbnail_slug exceeds maximum length of 500 characters", nil)
 		}
 		game.ThumbnailSlug = trimmed
 	}

@@ -155,6 +155,20 @@ func TestGameAssetsService_UploadBundle(t *testing.T) {
 		t.Error("expected error for zip slip path")
 	}
 
+	// Reject unsafe SVG containing <script>
+	xssSVGZip := buildTestZip(t, map[string]string{
+		"index.html": "<html></html>",
+		"icon.svg":   "<svg><script>alert(1)</script></svg>",
+	})
+	if _, err := svc.UploadBundle(ctx, "trivia", bytes.NewReader(xssSVGZip), int64(len(xssSVGZip))); err == nil {
+		t.Error("expected error for unsafe svg with script tag")
+	}
+
+	// Reject invalid slug with traversal characters
+	if _, err := svc.UploadBundle(ctx, "../evil", bytes.NewReader(validZip), int64(len(validZip))); err == nil {
+		t.Error("expected error for invalid traversal slug")
+	}
+
 	// Verify ErrNotFound check on non-existent game
 	if _, err := svc.UploadBundle(ctx, "missing", bytes.NewReader(validZip), int64(len(validZip))); err == nil {
 		t.Error("expected error for missing game")

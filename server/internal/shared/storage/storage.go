@@ -38,3 +38,8 @@ type BlobStorage interface {
 	// SignedURL genera un enlace temporal para buckets privados
 	SignedURL(ctx context.Context, path string, expiresIn time.Duration) (string, error)
 }
+
+// PrefixDeleter permite eliminar multiples objetos bajo un prefijo comun (ej. versiones antiguas de bundles).
+type PrefixDeleter interface {
+	DeletePrefix(ctx context.Context, prefix string) error
+}

@@ -8,6 +8,7 @@ import (
 // Errores centinela de dominio para el modulo games.
 var (
 	ErrGameNotFound     = errors.New("game not found")
+	ErrGameSlugTaken    = errors.New("game slug already exists")
 	ErrCategoryNotFound = errors.New("category not found")
 )
 

@@ -8,11 +8,12 @@ import (
 	"fmt"
 	"io"
 	"mime"
-	"net/http"
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/toby-minigames/server/internal/modules/games/domain"
@@ -25,13 +26,10 @@ const (
 	MaxBundleZipBytes          int64 = 5 * 1024 * 1024
 	MaxBundleUncompressedBytes int64 = 20 * 1024 * 1024
 	MaxBundleFiles                   = 200
+	bundleUploadConcurrency          = 5
 )
 
-var allowedThumbnailMIMEs = map[string]string{
-	"image/png":  ".png",
-	"image/jpeg": ".jpg",
-	"image/webp": ".webp",
-}
+var unsafeSVGPattern = regexp.MustCompile(`(?i)(<\s*script\b|<\s*foreignobject\b|javascript:|on[a-z]+\s*=)`)
 
 var allowedBundleExts = map[string]string{
 	".html":  "text/html; charset=utf-8",
@@ -69,24 +67,14 @@ func (s *GameAssetsService) UploadThumbnail(ctx context.Context, slug string, fi
 	if s.blobStorage == nil {
 		return nil, appErrors.Internal("storage service is not configured")
 	}
-	if file == nil || size <= 0 {
-		return nil, appErrors.Validation("invalid thumbnail file", "file must not be empty")
-	}
-	if size > MaxThumbnailBytes {
-		return nil, appErrors.Validation("thumbnail exceeds maximum size", "maximum allowed size is 2MB")
-	}
 
-	head := make([]byte, 512)
-	n, readErr := io.ReadFull(file, head)
-	if readErr != nil && !errors.Is(readErr, io.EOF) && !errors.Is(readErr, io.ErrUnexpectedEOF) {
-		return nil, appErrors.Internal("failed to read thumbnail header")
-	}
-	head = head[:n]
-
-	mimeType := http.DetectContentType(head)
-	ext, ok := allowedThumbnailMIMEs[mimeType]
-	if !ok {
-		return nil, appErrors.Validation("unsupported thumbnail format", "allowed formats: png, jpeg, webp")
+	img, err := storage.ReadAndValidateImage(file, size, MaxThumbnailBytes)
+	if err != nil {
+		var valErr *storage.ErrImageValidation
+		if errors.As(err, &valErr) {
+			return nil, appErrors.Validation(valErr.Message, valErr.Detail)
+		}
+		return nil, appErrors.Internal("failed to read thumbnail stream")
 	}
 
 	game, err := s.findGame(ctx, slug)
@@ -94,9 +82,9 @@ func (s *GameAssetsService) UploadThumbnail(ctx context.Context, slug string, fi
 		return nil, err
 	}
 
-	blobPath := fmt.Sprintf("games/%s/thumbnail-%d%s", game.Slug, time.Now().UTC().UnixMilli(), ext)
-	info, err := s.blobStorage.Put(ctx, blobPath, io.MultiReader(bytes.NewReader(head), file), &storage.PutOptions{
-		ContentType: mimeType,
+	blobPath := fmt.Sprintf("games/%s/thumbnail-%d%s", game.Slug, time.Now().UTC().UnixMilli(), img.Extension)
+	info, err := s.blobStorage.Put(ctx, blobPath, bytes.NewReader(img.Data), &storage.PutOptions{
+		ContentType: img.ContentType,
 		Metadata:    map[string]string{"game_slug": game.Slug},
 	})
 	if err != nil {
@@ -110,7 +98,9 @@ func (s *GameAssetsService) UploadThumbnail(ctx context.Context, slug string, fi
 	}
 
 	if err := s.gameRepo.Update(ctx, game); err != nil {
-		_ = s.blobStorage.Delete(ctx, info.Path)
+		cleanCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		_ = s.blobStorage.Delete(cleanCtx, info.Path)
 		return nil, appErrors.Internal("failed to update game thumbnail")
 	}
 
@@ -158,35 +148,101 @@ func (s *GameAssetsService) UploadBundle(ctx context.Context, slug string, zipRe
 	}
 
 	versionPrefix := fmt.Sprintf("games/%s/v-%d", game.Slug, time.Now().UTC().UnixMilli())
-	var indexURL string
-	uploadedPaths := make([]string, 0, len(entries))
+	uploadedPaths, indexURL, err := s.uploadBundleEntries(ctx, versionPrefix, entries)
+	if err != nil {
+		s.cleanupUploadedPaths(ctx, uploadedPaths)
+		return nil, err
+	}
 
-	for _, entry := range entries {
-		info, err := s.uploadZipEntry(ctx, versionPrefix, entry)
-		if err != nil {
-			for _, p := range uploadedPaths {
-				_ = s.blobStorage.Delete(ctx, p)
-			}
-			return nil, err
-		}
-		uploadedPaths = append(uploadedPaths, info.Path)
-		if entry.cleanRel == "index.html" {
-			indexURL = info.URL
-			if indexURL == "" {
-				indexURL = info.Path
-			}
-		}
+	var oldBundlePrefix string
+	if game.BundleURL != nil {
+		oldBundlePrefix = extractBundleVersionPrefix(*game.BundleURL, game.Slug)
 	}
 
 	game.BundleURL = &indexURL
 	if err := s.gameRepo.Update(ctx, game); err != nil {
-		for _, p := range uploadedPaths {
-			_ = s.blobStorage.Delete(ctx, p)
-		}
+		s.cleanupUploadedPaths(ctx, uploadedPaths)
 		return nil, appErrors.Internal("failed to update game bundle_url")
 	}
 
+	if oldBundlePrefix != "" && oldBundlePrefix != versionPrefix {
+		if deleter, ok := s.blobStorage.(storage.PrefixDeleter); ok {
+			_ = deleter.DeletePrefix(ctx, oldBundlePrefix)
+		}
+	}
+
 	return game, nil
+}
+
+func (s *GameAssetsService) uploadBundleEntries(ctx context.Context, versionPrefix string, entries []validatedZipEntry) ([]string, string, error) {
+	workers := bundleUploadConcurrency
+	if len(entries) < workers {
+		workers = len(entries)
+	}
+
+	jobs := make(chan validatedZipEntry, len(entries))
+	for _, entry := range entries {
+		jobs <- entry
+	}
+	close(jobs)
+
+	var (
+		mu            sync.Mutex
+		uploadedPaths = make([]string, 0, len(entries))
+		indexURL      string
+		firstErr      error
+	)
+
+	uploadCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for entry := range jobs {
+				if uploadCtx.Err() != nil {
+					return
+				}
+				info, err := s.uploadZipEntry(uploadCtx, versionPrefix, entry)
+				mu.Lock()
+				if err != nil {
+					if firstErr == nil {
+						firstErr = err
+						cancel()
+					}
+					mu.Unlock()
+					return
+				}
+				uploadedPaths = append(uploadedPaths, info.Path)
+				if entry.cleanRel == "index.html" {
+					indexURL = info.URL
+					if indexURL == "" {
+						indexURL = info.Path
+					}
+				}
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+
+	if firstErr != nil {
+		return uploadedPaths, "", firstErr
+	}
+	return uploadedPaths, indexURL, nil
+}
+
+func (s *GameAssetsService) cleanupUploadedPaths(ctx context.Context, paths []string) {
+	if len(paths) == 0 {
+		return
+	}
+	cleanCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	for _, p := range paths {
+		_ = s.blobStorage.Delete(cleanCtx, p)
+	}
 }
 
 type validatedZipEntry struct {
@@ -287,6 +343,9 @@ func (s *GameAssetsService) uploadZipEntry(ctx context.Context, versionPrefix st
 	if int64(len(data)) > MaxBundleUncompressedBytes {
 		return nil, appErrors.Validation("bundle uncompressed size exceeds limit", "maximum total uncompressed size is 20MB")
 	}
+	if entry.contentType == "image/svg+xml" && unsafeSVGPattern.Match(data) {
+		return nil, appErrors.Validation("unsafe svg content in bundle", entry.cleanRel)
+	}
 
 	blobPath := versionPrefix + "/" + entry.cleanRel
 	info, err := s.blobStorage.Put(ctx, blobPath, bytes.NewReader(data), &storage.PutOptions{
@@ -299,9 +358,9 @@ func (s *GameAssetsService) uploadZipEntry(ctx context.Context, versionPrefix st
 }
 
 func (s *GameAssetsService) findGame(ctx context.Context, slug string) (*domain.Game, error) {
-	cleanSlug := strings.TrimSpace(slug)
-	if cleanSlug == "" {
-		return nil, appErrors.Validation("game slug is required", nil)
+	cleanSlug := strings.ToLower(strings.TrimSpace(slug))
+	if err := domain.ValidateSlug(cleanSlug); err != nil {
+		return nil, appErrors.Validation(err.Error(), nil)
 	}
 	game, err := s.gameRepo.FindBySlug(ctx, cleanSlug)
 	if err != nil {
@@ -322,4 +381,16 @@ func extractGameAssetBlobPath(assetURL, slug string) string {
 		return strings.TrimPrefix(assetURL[idx:], "/")
 	}
 	return ""
+}
+
+func extractBundleVersionPrefix(bundleURL, slug string) string {
+	rel := extractGameAssetBlobPath(bundleURL, slug)
+	if rel == "" {
+		return ""
+	}
+	prefix := "games/" + slug + "/v-"
+	if !strings.HasPrefix(rel, prefix) {
+		return ""
+	}
+	return path.Dir(rel)
 }

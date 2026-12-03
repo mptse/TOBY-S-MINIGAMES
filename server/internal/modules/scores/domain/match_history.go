@@ -17,6 +17,7 @@ type MatchHistory struct {
 	ScoreObtained   int
 	XPEarned        int
 	TobycoinsEarned int
+	ClientMatchID   *string
 	PlayedAt        time.Time
 }
 
@@ -31,6 +32,9 @@ func NewMatchHistory(playerID uuid.UUID, gameID int, gameMode string, score, xpE
 	gameMode = strings.TrimSpace(gameMode)
 	if gameMode == "" {
 		gameMode = "standard"
+	}
+	if len(gameMode) > 100 {
+		return nil, errors.New("game mode exceeds maximum length of 100 characters")
 	}
 	if xpEarned < 0 || coinsEarned < 0 {
 		return nil, errors.New("earned XP and tobycoins cannot be negative")

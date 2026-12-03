@@ -92,3 +92,36 @@ func isNicknameUniqueViolation(err error) bool {
 	}
 	return false
 }
+
+// ValidatePlayerSession verifica que la cuenta exista y conserve el rol y token_version vigentes.
+func (r *PostgresPlayerRepository) ValidatePlayerSession(ctx context.Context, playerID string, tokenVersion int, claimRole string) (bool, error) {
+	id, err := uuid.Parse(playerID)
+	if err != nil {
+		return false, nil
+	}
+
+	var row struct {
+		Role         string `gorm:"column:role"`
+		TokenVersion int    `gorm:"column:token_version"`
+	}
+	err = r.db.WithContext(ctx).
+		Table("players").
+		Select("role, token_version").
+		Where("player_id = ?", id).
+		Take(&row).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return false, nil
+		}
+		return false, fmt.Errorf("failed to validate player session: %w", err)
+	}
+
+	if row.Role != claimRole {
+		return false, nil
+	}
+	effectiveClaimVersion := tokenVersion
+	if effectiveClaimVersion < 1 {
+		effectiveClaimVersion = 1
+	}
+	return row.TokenVersion == effectiveClaimVersion, nil
+}
