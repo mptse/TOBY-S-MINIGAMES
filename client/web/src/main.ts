@@ -1,0 +1,476 @@
+import "./config";
+import "./styles.css";
+import { authApi, httpClient, adminApi, reportsApi, reviewsApi, storeApi, usersApi } from "./api";
+import type { PlayerRole, ReportStatus } from "./api";
+import { renderAccess } from "./pages/access";
+import { renderAdmin } from "./pages/admin";
+import { renderCatalog } from "./pages/catalog";
+import { renderGameDetail } from "./pages/game-detail";
+import { renderProfile } from "./pages/profile";
+import { renderRankings, type RankingPeriod } from "./pages/rankings";
+import { renderReport } from "./pages/report";
+import { renderStore } from "./pages/store";
+import { clearSession, getSession, isPlayer, restoreSession, setGuestSession, setPlayerSession } from "./session";
+import type { GuestIdentity } from "./session";
+import { assetUrl, errorText, formatNumber, imageFallbacks, pageError } from "./lib/view";
+import { isSoundEnabled, playClickSound, setSoundEnabled } from "./lib/sound";
+import { API_BASE_URL } from "./config";
+
+function getAppRoot(): HTMLElement {
+  const root = document.querySelector<HTMLElement>("#app");
+  if (!root) throw new Error("Missing #app application root");
+  return root;
+}
+
+const app = getAppRoot();
+
+type Route = { page: string; slug: string; query: URLSearchParams };
+const allowedReportStatuses: ReportStatus[] = ["pending", "in_review", "reviewed", "resolved", "dismissed"];
+let toastTimer: number | undefined;
+
+function routeFromHash(): Route {
+  const hash = window.location.hash.replace(/^#\/?/, "");
+  const [path = "games", query = ""] = hash.split("?");
+  const parts = path.split("/").filter(Boolean);
+  return {
+    page: parts[0] || "games",
+    slug: parts[1] ? decodeURIComponent(parts[1]) : "",
+    query: new URLSearchParams(query),
+  };
+}
+
+function navigate(path: string): void {
+  const next = `#/${path.replace(/^\/+/, "")}`;
+  if (window.location.hash === next) void renderRoute();
+  else window.location.hash = next;
+}
+
+function updateHeader(): void {
+  const identity = getSession();
+  const name = document.querySelector<HTMLElement>("#header-account-name");
+  const avatar = document.querySelector<HTMLImageElement>("#header-avatar");
+  const coins = document.querySelector<HTMLElement>("#header-coins");
+  const account = document.querySelector<HTMLAnchorElement>("#header-account");
+
+  if (name) name.textContent = identity ? identity.display_name : "Entrar";
+  if (account) account.href = identity ? "#/profile" : "#/access";
+  if (avatar) avatar.src = identity && isPlayer(identity) ? assetUrl(identity.avatar_path) : "/assets/mascot_toby.png";
+  if (coins) coins.textContent = identity && isPlayer(identity) ? formatNumber(identity.tobycoin) : "—";
+
+  document.querySelectorAll<HTMLAnchorElement>("[data-nav]").forEach((link) => {
+    const active = link.dataset.nav === routeFromHash().page;
+    link.classList.toggle("is-current", active);
+    if (active) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  });
+
+  const canModerate = isPlayer(identity) && (identity.role === "admin" || identity.role === "moderator");
+  document.querySelectorAll<HTMLElement>(".admin-nav-link").forEach((link) => {
+    link.hidden = !canModerate;
+  });
+}
+
+function updateSoundControls(): void {
+  const enabled = isSoundEnabled();
+  document.querySelectorAll<HTMLButtonElement>('[data-action="toggle-sound"]').forEach((button) => {
+    const icon = button.querySelector<HTMLElement>("[data-sound-icon]");
+    const label = button.querySelector<HTMLElement>("[data-sound-label]");
+    if (icon) icon.textContent = enabled ? "🔊" : "🔇";
+    if (label) label.textContent = enabled ? "Sonido activado" : "Sonido desactivado";
+    button.setAttribute("aria-label", enabled ? "Silenciar sonidos" : "Activar sonidos");
+    button.setAttribute("aria-pressed", String(enabled));
+  });
+}
+
+function showToast(message: string, kind: "success" | "error" | "info" = "info"): void {
+  const region = document.querySelector<HTMLElement>("#toast-region");
+  if (!region) return;
+  region.replaceChildren();
+  const toast = document.createElement("div");
+  toast.className = `toast toast-${kind}`;
+  toast.setAttribute("role", kind === "error" ? "alert" : "status");
+  toast.textContent = message;
+  region.append(toast);
+  if (toastTimer) window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => toast.remove(), 4800);
+}
+
+function setFormMessage(form: HTMLFormElement, message: string, isError = false): void {
+  const target = form.querySelector<HTMLElement>(".form-message");
+  if (!target) {
+    showToast(message, isError ? "error" : "success");
+    return;
+  }
+  target.textContent = message;
+  target.classList.toggle("is-error", isError);
+  target.classList.toggle("is-success", !isError && Boolean(message));
+  target.setAttribute("role", isError ? "alert" : "status");
+}
+
+function setBusy(form: HTMLFormElement, busy: boolean): void {
+  const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+  if (!button) return;
+  if (busy) {
+    button.dataset.originalText = button.textContent ?? "";
+    button.textContent = "Guardando…";
+    button.disabled = true;
+  } else {
+    button.textContent = button.dataset.originalText ?? button.textContent;
+    button.disabled = false;
+  }
+}
+
+function field(form: HTMLFormElement, name: string): string {
+  return String(new FormData(form).get(name) ?? "").trim();
+}
+
+async function submitForm(form: HTMLFormElement): Promise<void> {
+  const formType = form.dataset.form;
+  setFormMessage(form, "");
+  setBusy(form, true);
+
+  try {
+    if (formType === "access") {
+      const email = field(form, "email");
+      const password = String(new FormData(form).get("password") ?? "");
+      if (form.dataset.mode === "register") {
+        const result = await authApi.register({ email, password, nickname: field(form, "nickname") });
+        setPlayerSession(result.player);
+        showToast(`¡Bienvenido a la manada, ${result.player.display_name}!`, "success");
+      } else {
+        const result = await authApi.login({ email, password });
+        setPlayerSession(result.player);
+        showToast(`¡Qué bueno verte, ${result.player.display_name}!`, "success");
+      }
+      updateHeader();
+      navigate("games");
+      return;
+    }
+
+    if (formType === "profile") {
+      const result = await usersApi.updateMe({
+        nickname: field(form, "nickname"),
+        bio: field(form, "bio"),
+      });
+      setPlayerSession(result);
+      updateHeader();
+      setFormMessage(form, "Perfil actualizado.");
+      showToast("Guardamos los cambios de tu perfil.", "success");
+      await renderRoute();
+      return;
+    }
+
+    if (formType === "avatar") {
+      const file = new FormData(form).get("file");
+      if (!(file instanceof File)) throw new Error("Selecciona una imagen antes de continuar.");
+      if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+        throw new Error("Elige una imagen PNG, JPG o WebP.");
+      }
+      if (file.size > 2 * 1024 * 1024) throw new Error("La imagen debe pesar 2 MB o menos.");
+      const result = await usersApi.uploadAvatar(file);
+      setPlayerSession(result);
+      updateHeader();
+      showToast("Actualizamos tu foto de perfil.", "success");
+      await renderRoute();
+      return;
+    }
+
+    if (formType === "review") {
+      const slug = form.dataset.slug ?? "";
+      await reviewsApi.create(slug, { rating: Number(field(form, "rating")), comment: field(form, "comment") });
+      showToast("Tu reseña ya está publicada.", "success");
+      await renderRoute();
+      return;
+    }
+
+    if (formType === "report") {
+      const gameSlug = field(form, "game_slug");
+      await reportsApi.create({
+        ...(gameSlug ? { game_slug: gameSlug } : {}),
+        description: field(form, "description"),
+      });
+      showToast("Recibimos tu reporte. Gracias por ayudarnos.", "success");
+      navigate("profile");
+      return;
+    }
+
+    if (formType === "admin-create-game") {
+      await adminApi.createGame({
+        name: field(form, "name"),
+        name_slug: field(form, "name_slug"),
+        description: field(form, "description"),
+        thumbnail_slug: field(form, "thumbnail_slug"),
+        is_active: new FormData(form).has("is_active"),
+      });
+      showToast("Añadimos el juego al catálogo.", "success");
+      await renderRoute();
+      return;
+    }
+
+    if (formType === "admin-game-state") {
+      await adminApi.updateGame(form.dataset.slug ?? "", { is_active: new FormData(form).has("is_active") });
+      showToast("Actualizamos la disponibilidad del juego.", "success");
+      await renderRoute();
+      return;
+    }
+
+    if (formType === "admin-thumbnail" || formType === "admin-bundle") {
+      const file = new FormData(form).get("file");
+      if (!(file instanceof File)) throw new Error("Selecciona un archivo.");
+      const slug = form.dataset.slug ?? "";
+      if (formType === "admin-thumbnail") {
+        if (file.size > 2 * 1024 * 1024) throw new Error("La miniatura debe pesar 2 MB o menos.");
+        if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+          throw new Error("La miniatura debe ser PNG, JPG o WebP.");
+        }
+        await adminApi.uploadGameThumbnail(slug, file);
+        showToast("Miniatura cargada correctamente.", "success");
+      } else {
+        if (file.size > 5 * 1024 * 1024) throw new Error("El paquete ZIP debe pesar 5 MB o menos.");
+        if (!file.name.toLocaleLowerCase().endsWith(".zip")) throw new Error("Selecciona un archivo .zip.");
+        await adminApi.uploadGameBundle(slug, file);
+        showToast("Paquete del juego publicado.", "success");
+      }
+      await renderRoute();
+      return;
+    }
+
+    if (formType === "admin-role") {
+      const role = field(form, "role") as PlayerRole;
+      await adminApi.updatePlayerRole(field(form, "player_id"), role);
+      showToast("Actualizamos el rol del jugador.", "success");
+      form.reset();
+    }
+
+    if (formType === "admin-report-status") {
+      const status = field(form, "status") as ReportStatus;
+      await adminApi.updateReportStatus(field(form, "report_id"), status);
+      showToast("Actualizamos el estado del reporte.", "success");
+      await renderRoute();
+    }
+  } catch (error) {
+    const message = errorText(error);
+    setFormMessage(form, message, true);
+    showToast(message, "error");
+  } finally {
+    setBusy(form, false);
+  }
+}
+
+async function handleClick(event: MouseEvent): Promise<void> {
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  const clickable = target.closest<HTMLElement>("a, button, [role='button']");
+  if (clickable && !clickable.matches(":disabled") && clickable.getAttribute("aria-disabled") !== "true") {
+    playClickSound();
+  }
+  const control = target.closest<HTMLElement>("[data-action]");
+  if (!control) return;
+  const action = control.dataset.action;
+
+  if (action === "toggle-sound") {
+    const enabled = !isSoundEnabled();
+    setSoundEnabled(enabled);
+    updateSoundControls();
+    if (enabled) playClickSound();
+    return;
+  }
+
+  if (action === "toggle-menu") {
+    const menu = document.querySelector<HTMLElement>("#mobile-nav");
+    const button = control as HTMLButtonElement;
+    if (menu) {
+      menu.hidden = !menu.hidden;
+      button.setAttribute("aria-expanded", String(!menu.hidden));
+      button.setAttribute("aria-label", menu.hidden ? "Abrir menú" : "Cerrar menú");
+    }
+    return;
+  }
+
+  if (action === "retry-page") {
+    await renderRoute();
+    return;
+  }
+
+  if (action === "guest-login") {
+    try {
+      const result = await authApi.guest();
+      setGuestSession(result.guest);
+      updateHeader();
+      showToast(`Puedes explorar como ${result.guest.display_name}.`, "info");
+      navigate("games");
+    } catch (error) {
+      showToast(errorText(error), "error");
+    }
+    return;
+  }
+
+  if (action === "logout") {
+    clearSession();
+    updateHeader();
+    showToast("Cerraste tu sesión.", "info");
+    navigate("games");
+    return;
+  }
+
+  if (action === "buy-item") {
+    const identity = getSession();
+    if (!isPlayer(identity)) {
+      showToast("Inicia sesión con una cuenta para comprar artículos.", "info");
+      navigate("access");
+      return;
+    }
+    const itemId = control.dataset.itemId ?? "";
+    const itemName = control.dataset.itemName ?? "este artículo";
+    if (!window.confirm(`¿Quieres canjear ${itemName}? La compra se confirmará con el servidor.`)) return;
+    control.setAttribute("aria-busy", "true");
+    (control as HTMLButtonElement).disabled = true;
+    try {
+      const result = await storeApi.purchase(itemId);
+      setPlayerSession({ ...identity, tobycoin: result.remaining_tobycoin });
+      updateHeader();
+      showToast(`Canjeaste ${result.item_name}.`, "success");
+      await renderRoute();
+    } catch (error) {
+      showToast(errorText(error), "error");
+      (control as HTMLButtonElement).disabled = false;
+      control.removeAttribute("aria-busy");
+    }
+    return;
+  }
+
+  if (action === "equip-item") {
+    const identity = getSession();
+    if (!isPlayer(identity)) {
+      showToast("Inicia sesión para equipar artículos.", "info");
+      navigate("access");
+      return;
+    }
+    (control as HTMLButtonElement).disabled = true;
+    try {
+      const result = await usersApi.equipItem(control.dataset.itemId ?? "", true);
+      setPlayerSession({ ...identity, avatar_path: result.avatar_path ?? identity.avatar_path });
+      updateHeader();
+      showToast("Equipaste el artículo.", "success");
+      await renderRoute();
+    } catch (error) {
+      showToast(errorText(error), "error");
+      (control as HTMLButtonElement).disabled = false;
+    }
+  }
+}
+
+async function renderRoute(): Promise<void> {
+  const route = routeFromHash();
+  const mobileNav = document.querySelector<HTMLElement>("#mobile-nav");
+  if (mobileNav) mobileNav.hidden = true;
+  const menuButton = document.querySelector<HTMLButtonElement>(".mobile-menu-button");
+  menuButton?.setAttribute("aria-expanded", "false");
+  updateHeader();
+  app.innerHTML = `<div class="page-loading" role="status">Cargando…</div>`;
+
+  try {
+    let markup: string;
+    switch (route.page) {
+      case "games":
+        markup = await renderCatalog(getSession(), route.query.get("category") ?? "");
+        break;
+      case "access":
+        markup = renderAccess(route.query.get("mode") === "register" ? "register" : "login");
+        break;
+      case "game":
+        markup = await renderGameDetail(route.slug, getSession());
+        break;
+      case "rankings": {
+        const candidate = route.query.get("period");
+        const period: RankingPeriod = candidate === "daily" || candidate === "weekly" ? candidate : "all";
+        markup = await renderRankings(route.query.get("game") ?? "", period);
+        break;
+      }
+      case "shop":
+        markup = await renderStore(getSession(), route.query.get("category") ?? "");
+        break;
+      case "profile":
+        markup = await renderProfile(getSession());
+        break;
+      case "report":
+        markup = await renderReport(getSession());
+        break;
+      case "admin": {
+        const candidate = route.query.get("status");
+        const status = allowedReportStatuses.includes(candidate as ReportStatus) ? candidate as ReportStatus : undefined;
+        markup = await renderAdmin(getSession(), status);
+        break;
+      }
+      default:
+        navigate("games");
+        return;
+    }
+    app.innerHTML = markup;
+    imageFallbacks(app);
+    app.focus({ preventScroll: true });
+  } catch (error) {
+    app.innerHTML = pageError(errorText(error));
+  }
+}
+
+document.addEventListener("click", (event) => void handleClick(event));
+document.addEventListener("submit", (event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLFormElement) || !target.dataset.form) return;
+  event.preventDefault();
+  void submitForm(target);
+});
+document.addEventListener("input", (event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLInputElement) || target.id !== "game-search") return;
+  const query = target.value.trim().toLocaleLowerCase();
+  const cards = [...document.querySelectorAll<HTMLElement>(".game-card")];
+  let visibleCount = 0;
+  cards.forEach((card) => {
+    const visible = (card.dataset.search ?? "").includes(query);
+    card.hidden = !visible;
+    if (visible) visibleCount += 1;
+  });
+  const empty = document.querySelector<HTMLElement>("#search-empty");
+  if (empty) empty.hidden = visibleCount > 0 || cards.length === 0;
+});
+document.addEventListener("change", (event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLSelectElement) || target.id !== "report-status-filter") return;
+  const query = target.value ? `?status=${encodeURIComponent(target.value)}` : "";
+  navigate(`admin${query}`);
+});
+window.addEventListener("hashchange", () => void renderRoute());
+window.addEventListener("keydown", (event) => {
+  if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey) return;
+  const target = event.target;
+  if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
+  const search = document.querySelector<HTMLInputElement>("#game-search");
+  if (search) {
+    event.preventDefault();
+    search.focus();
+  }
+});
+
+httpClient.configure({
+  baseUrl: API_BASE_URL,
+  onUnauthorized: () => {
+    clearSession();
+    updateHeader();
+    showToast("Tu sesión venció. Inicia sesión para continuar.", "info");
+  },
+});
+
+async function startApp(): Promise<void> {
+  try {
+    await restoreSession();
+  } catch (error) {
+    showToast(`No pudimos validar tu sesión: ${errorText(error)}`, "error");
+  }
+  updateSoundControls();
+  updateHeader();
+  await renderRoute();
+}
+
+void startApp();

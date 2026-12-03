@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Descubre minijuegos, comparte tus partidas y celebra cada récord con Toby y su manada."
+    />
+    <meta name="theme-color" content="#14121f" />
+    <title>Toby's Mini Games</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@400;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <a class="skip-link" href="#app">Ir al contenido</a>
+    <header class="site-header">
+      <div class="header-inner">
+        <a class="brand" href="#/games" aria-label="Toby's Mini Games, inicio">
+          <span class="brand-mark">
+            <img src="/assets/mascot_toby.png" alt="" />
+          </span>
+          <span>Toby's <b>Games</b></span>
+        </a>
+
+        <nav class="primary-nav" aria-label="Navegación principal">
+          <a href="#/games" data-nav="games">Minijuegos</a>
+          <a href="#/rankings" data-nav="rankings">Clasificación</a>
+          <a href="#/shop" data-nav="shop">Tienda</a>
+          <a href="#/profile" data-nav="profile" class="player-nav-link">Mi perfil</a>
+          <a href="#/admin" data-nav="admin" class="admin-nav-link" hidden>Administración</a>
+        </nav>
+
+        <div class="header-actions">
+          <a class="coin-pill" href="#/shop" aria-label="Ir a la tienda">
+            <span aria-hidden="true">🪙</span>
+            <span id="header-coins">—</span>
+          </a>
+          <button
+            class="icon-button sound-toggle-desktop"
+            type="button"
+            data-action="toggle-sound"
+            aria-label="Silenciar sonidos"
+            aria-pressed="true"
+          >
+            <span data-sound-icon aria-hidden="true">🔊</span>
+          </button>
+          <a class="account-link" href="#/access" id="header-account">
+            <img id="header-avatar" src="/assets/mascot_toby.png" alt="" />
+            <span id="header-account-name">Entrar</span>
+          </a>
+          <button
+            class="icon-button mobile-menu-button"
+            type="button"
+            data-action="toggle-menu"
+            aria-label="Abrir menú"
+            aria-expanded="false"
+            aria-controls="mobile-nav"
+          >
+            <span aria-hidden="true">☰</span>
+          </button>
+        </div>
+      </div>
+      <nav class="mobile-nav" id="mobile-nav" aria-label="Navegación móvil" hidden>
+        <a href="#/games">Minijuegos</a>
+        <a href="#/rankings">Clasificación</a>
+        <a href="#/shop">Tienda</a>
+        <a href="#/profile">Mi perfil</a>
+        <a href="#/admin" class="admin-nav-link" hidden>Administración</a>
+        <button
+          class="mobile-sound-toggle"
+          type="button"
+          data-action="toggle-sound"
+          aria-label="Silenciar sonidos"
+          aria-pressed="true"
+        >
+          <span data-sound-icon aria-hidden="true">🔊</span>
+          <span data-sound-label>Sonido activado</span>
+        </button>
+      </nav>
+    </header>
+
+    <main id="app" class="app-main" tabindex="-1" aria-live="polite">
+      <div class="page-loading" role="status">Preparando el patio de juegos…</div>
+    </main>
+
+    <footer class="site-footer">
+      <a class="footer-brand" href="#/games">Toby's Mini Games</a>
+      <span>Juega a tu ritmo, celebra cada partida.</span>
+      <a href="#/report">Informar un problema</a>
+    </footer>
+
+    <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
