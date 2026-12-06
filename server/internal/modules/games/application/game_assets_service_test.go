@@ -5,6 +5,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -176,4 +178,36 @@ func TestGameAssetsService_UploadBundle(t *testing.T) {
 
 	// Ensure unused import check doesn't fail
 	_ = errors.Is(storage.ErrNotFound, storage.ErrNotFound)
+}
+
+func TestGameAssetsService_RealBundles(t *testing.T) {
+	ctx := context.Background()
+	store, err := localstorage.New(t.TempDir(), "http://localhost:8080/uploads")
+	if err != nil {
+		t.Fatalf("localstorage.New() error = %v", err)
+	}
+
+	for _, slug := range []string{"memory", "trivia"} {
+		bundlePath := filepath.Join("..", "..", "..", "..", "..", "games", "bundles", slug+".zip")
+		raw, err := os.ReadFile(bundlePath)
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				t.Skipf("%s not packed yet; skipping", bundlePath)
+			}
+			t.Fatalf("ReadFile(%q) error = %v", bundlePath, err)
+		}
+
+		game, _ := domain.NewGame(strings.ToUpper(slug), slug, "Minijuego "+slug, slug+"-thumb.png")
+		game.ID = 1
+		repo := &stubGameRepo{games: map[string]*domain.Game{slug: game}}
+		svc := NewGameAssetsService(repo, store)
+
+		updated, err := svc.UploadBundle(ctx, slug, bytes.NewReader(raw), int64(len(raw)))
+		if err != nil {
+			t.Fatalf("UploadBundle(%q) error = %v", slug, err)
+		}
+		if updated.BundleURL == nil || !strings.HasSuffix(*updated.BundleURL, "/index.html") {
+			t.Fatalf("BundleURL for %q = %v, want /index.html suffix", slug, updated.BundleURL)
+		}
+	}
 }

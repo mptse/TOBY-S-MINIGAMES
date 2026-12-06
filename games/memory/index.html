@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Memory — Toby's Minigames</title>
+  <style>
+    body { margin: 0; background: #020617; min-height: 100vh; display: flex; justify-content: center; align-items: center; padding: 16px; box-sizing: border-box; }
+    #app { width: 100%; max-width: 640px; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script type="module">
+    import { mount } from "./game.js";
+
+    const app = document.getElementById("app");
+    const sdk = Object.freeze({
+      getSession: () => ({
+        gameSlug: "memory",
+        sessionId: "standalone",
+        mode: "standard",
+        player: { displayName: "Jugador Local", avatarPath: "default_avatar.png", isGuest: true },
+      }),
+      start: () => {},
+      gameOver: async ({ score }) => ({
+        accepted: true,
+        xp_earned: Math.max(5, Math.min(500, Math.floor(score / 10))),
+        tobycoins_earned: Math.max(1, Math.min(100, Math.floor(score / 50))),
+      }),
+      requestFullscreen: (enter) => {
+        if (enter && app.requestFullscreen) app.requestFullscreen().catch(() => {});
+        else if (!enter && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+      },
+      on: () => {},
+      off: () => {},
+    });
+
+    mount(app, sdk);
+  </script>
+</body>
+</html>

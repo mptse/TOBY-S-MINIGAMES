@@ -1,0 +1,175 @@
+[
+  {
+    "category": "Videojuegos",
+    "question": "¿Cuál es el nombre del hermano menor de Mario en la saga Super Mario?",
+    "options": ["Toad", "Luigi", "Wario", "Yoshi"],
+    "answerIndex": 1,
+    "fact": "Luigi debutó en el arcade Mario Bros. de 1983."
+  },
+  {
+    "category": "Ciencia",
+    "question": "¿Cuál es el planeta más grande del sistema solar?",
+    "options": ["Saturno", "Neptuno", "Júpiter", "Urano"],
+    "answerIndex": 2,
+    "fact": "Júpiter tiene un diámetro más de 11 veces mayor que el de la Tierra."
+  },
+  {
+    "category": "Tecnología",
+    "question": "¿Qué significan las siglas HTTP en la web?",
+    "options": [
+      "HyperText Transfer Protocol",
+      "High Transmission Text Process",
+      "Hyperlink Terminal Transport Path",
+      "Host Transfer Tracking Protocol"
+    ],
+    "answerIndex": 0,
+    "fact": "HTTP es el protocolo base de comunicación de la World Wide Web."
+  },
+  {
+    "category": "Cultura General",
+    "question": "¿En qué continente se encuentra el desierto del Sahara?",
+    "options": ["Asia", "América", "África", "Oceanía"],
+    "answerIndex": 2,
+    "fact": "Es el desierto cálido más grande del mundo y ocupa gran parte del norte de África."
+  },
+  {
+    "category": "Videojuegos",
+    "question": "¿Qué bloque es indispensable recolectar primero al iniciar una partida clásica de Minecraft?",
+    "options": ["Obsidiana", "Madera", "Diamante", "Redstone"],
+    "answerIndex": 1,
+    "fact": "Con madera fabricas la mesa de crafteo y las primeras herramientas."
+  },
+  {
+    "category": "Ciencia",
+    "question": "¿Cuál es el símbolo químico del oro en la tabla periódica?",
+    "options": ["Ag", "Or", "Au", "Fe"],
+    "answerIndex": 2,
+    "fact": "Proviene del latín 'aurum'."
+  },
+  {
+    "category": "Tecnología",
+    "question": "¿Qué lenguaje de programación tiene un topo/gopher como mascota oficial?",
+    "options": ["Rust", "Go", "Python", "Java"],
+    "answerIndex": 1,
+    "fact": "El Gopher fue diseñado por Renee French para el lenguaje Go."
+  },
+  {
+    "category": "Cultura General",
+    "question": "¿Cuántos lados tiene un hexágono regular?",
+    "options": ["5", "6", "7", "8"],
+    "answerIndex": 1,
+    "fact": "El prefijo griego 'hexa' significa seis."
+  },
+  {
+    "category": "Videojuegos",
+    "question": "¿Cómo se llama la princesa a la que suele rescatar Link en The Legend of Zelda?",
+    "options": ["Peach", "Zelda", "Samus", "Rosalina"],
+    "answerIndex": 1,
+    "fact": "La saga lleva el nombre de la Princesa Zelda."
+  },
+  {
+    "category": "Ciencia",
+    "question": "¿Qué gas absorben principalmente las plantas para realizar la fotosíntesis?",
+    "options": ["Oxígeno", "Nitrógeno", "Dióxido de carbono", "Helio"],
+    "answerIndex": 2,
+    "fact": "Con luz solar, agua y CO2 producen glucosa y liberan oxígeno."
+  },
+  {
+    "category": "Cultura General",
+    "question": "¿Cuál es el océano más extenso de la Tierra?",
+    "options": ["Atlántico", "Índico", "Pacífico", "Ártico"],
+    "answerIndex": 2,
+    "fact": "El océano Pacífico cubre aproximadamente un tercio de la superficie terrestre."
+  },
+  {
+    "category": "Tecnología",
+    "question": "¿Cuántos bits conforman un byte?",
+    "options": ["4", "8", "16", "32"],
+    "answerIndex": 1,
+    "fact": "Un byte equivale a 8 bits, permitiendo representar 256 valores distintos."
+  },
+  {
+    "category": "Videojuegos",
+    "question": "¿Qué criatura amarilla es la mascota más famosa de Pokémon?",
+    "options": ["Charmander", "Eevee", "Pikachu", "Bulbasaur"],
+    "answerIndex": 2,
+    "fact": "Pikachu es el Pokémon número 0025 en la Pokédex nacional."
+  },
+  {
+    "category": "Ciencia",
+    "question": "¿A qué velocidad aproximada viaja la luz en el vacío?",
+    "options": ["300.000 km/s", "150.000 km/s", "30.000 km/s", "1.000.000 km/s"],
+    "answerIndex": 0,
+    "fact": "Exactamente 299.792.458 metros por segundo."
+  },
+  {
+    "category": "Cultura General",
+    "question": "¿Qué pintor neerlandés creó la obra 'La noche estrellada'?",
+    "options": ["Claude Monet", "Pablo Picasso", "Vincent van Gogh", "Salvador Dalí"],
+    "answerIndex": 2,
+    "fact": "Van Gogh la pintó en 1889 en Saint-Rémy-de-Provence."
+  },
+  {
+    "category": "Tecnología",
+    "question": "¿Qué formato de imagen usa gráficos vectoriales basados en XML?",
+    "options": ["PNG", "JPEG", "SVG", "WEBP"],
+    "answerIndex": 2,
+    "fact": "SVG (Scalable Vector Graphics) escala sin perder nitidez."
+  },
+  {
+    "category": "Videojuegos",
+    "question": "¿En qué año se lanzó originalmente el juego Tetris creado por Alekséi Pázhitnov?",
+    "options": ["1979", "1984", "1991", "1995"],
+    "answerIndex": 1,
+    "fact": "Tetris nació en 1984 mientras Pázhitnov trabajaba en la Academia de Ciencias de la URSS."
+  },
+  {
+    "category": "Ciencia",
+    "question": "¿Cuál es el hueso más largo del cuerpo humano?",
+    "options": ["Húmero", "Tibia", "Fémur", "Peroné"],
+    "answerIndex": 2,
+    "fact": "El fémur se encuentra en el muslo y soporta gran parte del peso corporal."
+  },
+  {
+    "category": "Tecnología",
+    "question": "¿Qué tecla o combinación suele usarse para deshacer la última acción en la mayoría de editores?",
+    "options": ["Ctrl + Z", "Ctrl + X", "Ctrl + R", "Ctrl + F"],
+    "answerIndex": 0,
+    "fact": "En macOS su equivalente estándar es Command + Z."
+  },
+  {
+    "category": "Historia y Geografía",
+    "question": "¿Cuál es la capital de Japón?",
+    "options": ["Kioto", "Osaka", "Tokio", "Yokohama"],
+    "answerIndex": 2,
+    "fact": "Tokio es el área metropolitana más poblada del mundo."
+  },
+  {
+    "category": "Historia y Geografía",
+    "question": "¿Qué civilización antigua construyó la ciudadela de Machu Picchu?",
+    "options": ["Maya", "Azteca", "Inca", "Olmeca"],
+    "answerIndex": 2,
+    "fact": "Fue edificada en el siglo XV en los Andes peruanos."
+  },
+  {
+    "category": "Ciencia",
+    "question": "¿Cuántos corazones tiene un pulpo?",
+    "options": ["1", "2", "3", "4"],
+    "answerIndex": 2,
+    "fact": "Tiene dos corazones para las branquias y uno sistémico para el resto del cuerpo."
+  },
+  {
+    "category": "Videojuegos",
+    "question": "¿Cuál es el nombre del erizo azul protagonista de la franquicia insignia de SEGA?",
+    "options": ["Tails", "Knuckles", "Sonic", "Shadow"],
+    "answerIndex": 2,
+    "fact": "Sonic the Hedgehog debutó en 1991 para la consola Mega Drive / Genesis."
+  },
+  {
+    "category": "Tecnología",
+    "question": "¿Qué estructura de datos funciona bajo el principio LIFO (último en entrar, primero en salir)?",
+    "options": ["Cola (Queue)", "Pila (Stack)", "Lista enlazada", "Tabla hash"],
+    "answerIndex": 1,
+    "fact": "Las pilas se usan, por ejemplo, para gestionar llamadas a funciones y el historial de deshacer."
+  }
+]
