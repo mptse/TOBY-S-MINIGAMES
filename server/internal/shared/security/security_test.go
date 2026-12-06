@@ -3,6 +3,8 @@ package security
 import (
 	"testing"
 	"time"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
 func TestPasswordHashing(t *testing.T) {
@@ -82,5 +84,81 @@ func TestJWTManager_MatchTokenSeparation(t *testing.T) {
 
 	if _, err := mgr.VerifyToken(matchToken); err == nil {
 		t.Error("VerifyToken() should reject a match token")
+	}
+}
+
+func TestJWTManager_VerifyToken_RejectsInvalidClaimsAndMissingExp(t *testing.T) {
+	mgr, err := NewJWTManager("test", 24)
+	if err != nil {
+		t.Fatalf("unexpected error creating JWTManager: %v", err)
+	}
+
+	signCustom := func(claims TokenClaims) string {
+		tok := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+		s, err := tok.SignedString([]byte("test"))
+		if err != nil {
+			t.Fatalf("failed signing custom token: %v", err)
+		}
+		return s
+	}
+
+	future := jwt.NewNumericDate(time.Now().UTC().Add(time.Hour))
+	past := jwt.NewNumericDate(time.Now().UTC().Add(-time.Hour))
+
+	cases := []struct {
+		name  string
+		token string
+	}{
+		{
+			name: "missing exp",
+			token: signCustom(TokenClaims{
+				Role:             "player",
+				RegisteredClaims: jwt.RegisteredClaims{Subject: "player-uuid-1"},
+			}),
+		},
+		{
+			name: "expired",
+			token: signCustom(TokenClaims{
+				Role:             "player",
+				RegisteredClaims: jwt.RegisteredClaims{Subject: "player-uuid-1", ExpiresAt: past},
+			}),
+		},
+		{
+			name: "missing subject",
+			token: signCustom(TokenClaims{
+				Role:             "player",
+				RegisteredClaims: jwt.RegisteredClaims{ExpiresAt: future},
+			}),
+		},
+		{
+			name: "missing role",
+			token: signCustom(TokenClaims{
+				RegisteredClaims: jwt.RegisteredClaims{Subject: "player-uuid-1", ExpiresAt: future},
+			}),
+		},
+		{
+			name: "inconsistent guest flag true with player role",
+			token: signCustom(TokenClaims{
+				Role:             "player",
+				IsGuest:          true,
+				RegisteredClaims: jwt.RegisteredClaims{Subject: "player-uuid-1", ExpiresAt: future},
+			}),
+		},
+		{
+			name: "inconsistent guest flag false with guest role",
+			token: signCustom(TokenClaims{
+				Role:             "guest",
+				IsGuest:          false,
+				RegisteredClaims: jwt.RegisteredClaims{Subject: "guest-uuid-1", ExpiresAt: future},
+			}),
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := mgr.VerifyToken(tc.token); err == nil {
+				t.Errorf("VerifyToken(%s) expected error, got nil", tc.name)
+			}
+		})
 	}
 }

@@ -70,14 +70,65 @@ func (r *PostgresPlayerRepository) ExistsByNickname(ctx context.Context, canonic
 	return count > 0, nil
 }
 
-// Update persiste los cambios de un jugador existente.
+// Update persiste unicamente los campos editables de perfil y rol de un jugador,
+// evitando sobrescribir columnas concurrentes como exp, tobycoin, email o password.
 func (r *PostgresPlayerRepository) Update(ctx context.Context, player *domain.Player) error {
-	model := FromDomainPlayer(player)
-	if err := r.db.WithContext(ctx).Save(model).Error; err != nil {
-		if isNicknameUniqueViolation(err) {
-			return fmt.Errorf("%w: %v", domain.ErrNicknameTaken, err)
+	if player == nil {
+		return errors.New("player cannot be nil")
+	}
+
+	updates := map[string]any{
+		"nickname":      player.Nickname,
+		"display_name":  player.DisplayName,
+		"bio":           player.Bio,
+		"avatar_path":   player.AvatarPath,
+		"role":          string(player.Role),
+		"token_version": player.TokenVersion,
+	}
+	return r.applyUpdates(ctx, player.ID, updates)
+}
+
+// UpdateFields aplica un patch parcial sobre players para evitar lost updates entre campos independientes.
+func (r *PostgresPlayerRepository) UpdateFields(ctx context.Context, id uuid.UUID, patch domain.PlayerPatch) error {
+	updates := make(map[string]any)
+	if patch.Nickname != nil {
+		updates["nickname"] = *patch.Nickname
+	}
+	if patch.DisplayName != nil {
+		updates["display_name"] = *patch.DisplayName
+	}
+	if patch.Bio != nil {
+		updates["bio"] = *patch.Bio
+	}
+	if patch.AvatarPath != nil {
+		updates["avatar_path"] = *patch.AvatarPath
+	}
+	if patch.Role != nil {
+		updates["role"] = string(*patch.Role)
+	}
+	if patch.TokenVersion != nil {
+		updates["token_version"] = *patch.TokenVersion
+	}
+	if len(updates) == 0 {
+		return nil
+	}
+
+	return r.applyUpdates(ctx, id, updates)
+}
+
+func (r *PostgresPlayerRepository) applyUpdates(ctx context.Context, id uuid.UUID, updates map[string]any) error {
+	res := r.db.WithContext(ctx).
+		Model(&PlayerModel{}).
+		Where("player_id = ?", id).
+		Updates(updates)
+	if res.Error != nil {
+		if isNicknameUniqueViolation(res.Error) {
+			return fmt.Errorf("%w: %v", domain.ErrNicknameTaken, res.Error)
 		}
-		return fmt.Errorf("failed to update player: %w", err)
+		return fmt.Errorf("failed to update player: %w", res.Error)
+	}
+	if res.RowsAffected == 0 {
+		return domain.ErrPlayerNotFound
 	}
 	return nil
 }

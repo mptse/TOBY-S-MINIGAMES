@@ -65,6 +65,40 @@ func (r *stubPlayerRepo) Update(_ context.Context, player *usersDomain.Player) e
 	return nil
 }
 
+func (r *stubPlayerRepo) UpdateFields(_ context.Context, id uuid.UUID, patch usersDomain.PlayerPatch) error {
+	for k, existing := range r.players {
+		if existing.ID != id {
+			continue
+		}
+		if patch.Nickname != nil {
+			if _, exists := r.players[*patch.Nickname]; exists && *patch.Nickname != k {
+				return usersDomain.ErrNicknameTaken
+			}
+			delete(r.players, k)
+			existing.Nickname = *patch.Nickname
+			r.players[existing.Nickname] = existing
+		}
+		if patch.DisplayName != nil {
+			existing.DisplayName = *patch.DisplayName
+		}
+		if patch.Bio != nil {
+			v := *patch.Bio
+			existing.Bio = &v
+		}
+		if patch.AvatarPath != nil {
+			existing.AvatarPath = *patch.AvatarPath
+		}
+		if patch.Role != nil {
+			existing.Role = *patch.Role
+		}
+		if patch.TokenVersion != nil {
+			existing.TokenVersion = *patch.TokenVersion
+		}
+		return nil
+	}
+	return usersDomain.ErrPlayerNotFound
+}
+
 func newTestAuthService(repo usersDomain.PlayerRepository) (*AuthService, *security.JWTManager) {
 	jwtMgr, _ := security.NewJWTManager("test-secret", 24)
 	return NewAuthService(repo, jwtMgr), jwtMgr

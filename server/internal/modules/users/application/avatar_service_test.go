@@ -43,6 +43,33 @@ func (r *stubPlayerRepo) Update(_ context.Context, p *domain.Player) error {
 	return nil
 }
 
+func (r *stubPlayerRepo) UpdateFields(_ context.Context, id uuid.UUID, patch domain.PlayerPatch) error {
+	p, ok := r.players[id]
+	if !ok {
+		return domain.ErrPlayerNotFound
+	}
+	if patch.Nickname != nil {
+		p.Nickname = *patch.Nickname
+	}
+	if patch.DisplayName != nil {
+		p.DisplayName = *patch.DisplayName
+	}
+	if patch.Bio != nil {
+		v := *patch.Bio
+		p.Bio = &v
+	}
+	if patch.AvatarPath != nil {
+		p.AvatarPath = *patch.AvatarPath
+	}
+	if patch.Role != nil {
+		p.Role = *patch.Role
+	}
+	if patch.TokenVersion != nil {
+		p.TokenVersion = *patch.TokenVersion
+	}
+	return nil
+}
+
 func samplePNG() []byte {
 	// Minimal valid PNG header + IHDR + IEND bytes for http.DetectContentType
 	return []byte{

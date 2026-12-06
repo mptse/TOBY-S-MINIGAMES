@@ -14,6 +14,26 @@ var (
 	ErrGameProfileNotFound = errors.New("game profile not found")
 )
 
+// PlayerPatch define campos opcionales para actualizaciones parciales seguras de un jugador.
+type PlayerPatch struct {
+	Nickname     *string
+	DisplayName  *string
+	Bio          *string
+	AvatarPath   *string
+	Role         *PlayerRole
+	TokenVersion *int
+}
+
+// IsEmpty indica si el patch no contiene ningun campo por actualizar.
+func (p PlayerPatch) IsEmpty() bool {
+	return p.Nickname == nil &&
+		p.DisplayName == nil &&
+		p.Bio == nil &&
+		p.AvatarPath == nil &&
+		p.Role == nil &&
+		p.TokenVersion == nil
+}
+
 // PlayerRepository define las operaciones de persistencia para entidades Player.
 type PlayerRepository interface {
 	Create(ctx context.Context, player *Player) error
@@ -21,6 +41,7 @@ type PlayerRepository interface {
 	FindByEmail(ctx context.Context, email string) (*Player, error)
 	ExistsByNickname(ctx context.Context, canonicalNickname string) (bool, error)
 	Update(ctx context.Context, player *Player) error
+	UpdateFields(ctx context.Context, id uuid.UUID, patch PlayerPatch) error
 }
 
 // GameProfileRepository define las operaciones de persistencia para subperfiles por juego.

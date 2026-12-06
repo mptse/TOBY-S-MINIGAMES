@@ -71,7 +71,7 @@ func (s *AvatarService) UploadAvatar(ctx context.Context, playerID uuid.UUID, fi
 		player.AvatarPath = info.Path
 	}
 
-	if err := s.playerRepo.Update(ctx, player); err != nil {
+	if err := s.playerRepo.UpdateFields(ctx, player.ID, domain.PlayerPatch{AvatarPath: &player.AvatarPath}); err != nil {
 		cleanCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		_ = s.blobStorage.Delete(cleanCtx, info.Path)

@@ -72,6 +72,8 @@ func (s *UserService) UpdateProfile(ctx context.Context, playerID uuid.UUID, nic
 		return nil, err
 	}
 
+	var patch usersDomain.PlayerPatch
+
 	if nickname != nil {
 		displayName, canonicalName, err := usersDomain.NormalizePlayerName(*nickname)
 		if err != nil {
@@ -91,6 +93,8 @@ func (s *UserService) UpdateProfile(ctx context.Context, playerID uuid.UUID, nic
 		}
 		player.Nickname = canonicalName
 		player.DisplayName = displayName
+		patch.Nickname = &canonicalName
+		patch.DisplayName = &displayName
 	}
 
 	if bio != nil {
@@ -99,6 +103,7 @@ func (s *UserService) UpdateProfile(ctx context.Context, playerID uuid.UUID, nic
 			return nil, appErrors.Validation("bio exceeds maximum length of 500 characters", nil)
 		}
 		player.Bio = &trimmedBio
+		patch.Bio = &trimmedBio
 	}
 
 	var oldUploadedAvatar string
@@ -131,13 +136,16 @@ func (s *UserService) UpdateProfile(ctx context.Context, playerID uuid.UUID, nic
 			oldUploadedAvatar = ExtractAvatarBlobPath(player.AvatarPath)
 		}
 		player.AvatarPath = trimmedAvatar
+		patch.AvatarPath = &trimmedAvatar
 	}
 
-	if err := s.playerRepo.Update(ctx, player); err != nil {
-		if errors.Is(err, usersDomain.ErrNicknameTaken) {
-			return nil, appErrors.Conflict("nickname is already taken")
+	if !patch.IsEmpty() {
+		if err := s.playerRepo.UpdateFields(ctx, player.ID, patch); err != nil {
+			if errors.Is(err, usersDomain.ErrNicknameTaken) {
+				return nil, appErrors.Conflict("nickname is already taken")
+			}
+			return nil, appErrors.Internal("failed to update player profile")
 		}
-		return nil, appErrors.Internal("failed to update player profile")
 	}
 
 	if oldUploadedAvatar != "" && s.blobStorage != nil {
@@ -193,7 +201,10 @@ func (s *UserService) UpdateRole(ctx context.Context, targetPlayerID uuid.UUID, 
 		player.TokenVersion = 1
 	}
 	player.TokenVersion++
-	if err := s.playerRepo.Update(ctx, player); err != nil {
+	if err := s.playerRepo.UpdateFields(ctx, player.ID, usersDomain.PlayerPatch{
+		Role:         &role,
+		TokenVersion: &player.TokenVersion,
+	}); err != nil {
 		return nil, appErrors.Internal("failed to update player role")
 	}
 

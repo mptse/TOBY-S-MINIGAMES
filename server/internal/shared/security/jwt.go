@@ -3,6 +3,7 @@ package security
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -67,6 +68,15 @@ func (m *JWTManager) GenerateGuestToken(guestID, nickname, displayName string) (
 }
 
 func (m *JWTManager) generate(subject, role string, isGuest bool, tokenVersion int, nickname, displayName string) (string, error) {
+	if strings.TrimSpace(subject) == "" {
+		return "", errors.New("jwt subject cannot be empty")
+	}
+	if strings.TrimSpace(role) == "" {
+		return "", errors.New("jwt role cannot be empty")
+	}
+	if isGuest != (role == "guest") {
+		return "", errors.New("jwt guest flag does not match role")
+	}
 	now := time.Now().UTC()
 	claims := TokenClaims{
 		TokenType:    "access",
@@ -90,14 +100,23 @@ func (m *JWTManager) generate(subject, role string, isGuest bool, tokenVersion i
 	return signed, nil
 }
 
-// VerifyToken valida la firma y expiracion de un JWT de acceso y retorna sus claims.
+// VerifyToken valida la firma, expiracion obligatoria y claims requeridos de un JWT de acceso.
 func (m *JWTManager) VerifyToken(tokenStr string) (*TokenClaims, error) {
-	token, err := jwt.ParseWithClaims(tokenStr, &TokenClaims{}, func(t *jwt.Token) (any, error) {
-		if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
-			return nil, fmt.Errorf("unexpected signing method: %v", t.Header["alg"])
-		}
-		return m.secret, nil
-	})
+	if strings.TrimSpace(tokenStr) == "" {
+		return nil, errors.New("token cannot be empty")
+	}
+
+	token, err := jwt.ParseWithClaims(
+		tokenStr,
+		&TokenClaims{},
+		func(t *jwt.Token) (any, error) {
+			if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
+				return nil, fmt.Errorf("unexpected signing method: %v", t.Header["alg"])
+			}
+			return m.secret, nil
+		},
+		jwt.WithExpirationRequired(),
+	)
 	if err != nil {
 		return nil, fmt.Errorf("invalid or expired token: %w", err)
 	}
@@ -105,6 +124,15 @@ func (m *JWTManager) VerifyToken(tokenStr string) (*TokenClaims, error) {
 	claims, ok := token.Claims.(*TokenClaims)
 	if !ok || !token.Valid || claims.TokenType == "match" {
 		return nil, errors.New("invalid token claims")
+	}
+	if strings.TrimSpace(claims.Subject) == "" {
+		return nil, errors.New("invalid token claims: missing subject")
+	}
+	if strings.TrimSpace(claims.Role) == "" {
+		return nil, errors.New("invalid token claims: missing role")
+	}
+	if claims.IsGuest != (claims.Role == "guest") {
+		return nil, errors.New("invalid token claims: inconsistent guest role")
 	}
 
 	return claims, nil
