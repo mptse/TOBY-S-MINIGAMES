@@ -316,6 +316,12 @@ textarea:focus-visible {
   font-size: 1.05rem;
 }
 
+.music-toggle-desktop {
+  min-width: 42px;
+  color: var(--violet-light);
+  font-size: 1.15rem;
+}
+
 .mobile-nav {
   padding: 0.45rem 1.5rem 1rem;
   border-top: 1px solid var(--line);
@@ -327,7 +333,8 @@ textarea:focus-visible {
   border-radius: 0.7rem;
 }
 
-.mobile-sound-toggle {
+.mobile-sound-toggle,
+.mobile-music-toggle {
   display: none;
   width: 100%;
   min-height: 40px;
@@ -549,6 +556,13 @@ textarea:focus-visible {
   border-radius: 12px;
   background: rgba(28, 25, 45, 0.8);
   color: var(--muted);
+  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+
+.search-field:focus-within {
+  border-color: var(--bone);
+  background: var(--panel);
+  box-shadow: 0 0 0 3px rgba(255, 209, 82, 0.14);
 }
 
 .search-field input {
@@ -619,12 +633,21 @@ textarea:focus-visible {
   border: 1px solid rgba(233, 228, 255, 0.1);
   border-radius: 19px;
   background: linear-gradient(145deg, rgba(30, 27, 46, 0.96), rgba(25, 23, 38, 0.96));
-  transition: border-color 180ms ease, transform 180ms ease;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.12);
+  transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
 }
 
 .game-card:hover {
   transform: translateY(-3px);
   border-color: rgba(255, 209, 82, 0.42);
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.24);
+}
+
+.game-card:focus-within,
+.store-item:focus-within,
+.profile-game-card:focus-within {
+  border-color: rgba(255, 209, 82, 0.6);
+  box-shadow: 0 0 0 3px rgba(255, 209, 82, 0.12), 0 14px 32px rgba(0, 0, 0, 0.2);
 }
 
 .game-art {
@@ -1231,6 +1254,43 @@ textarea:focus-visible {
   letter-spacing: 0.08em;
 }
 
+.game-host-shell {
+  min-height: 420px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: #020617;
+}
+
+.game-host-toolbar {
+  display: flex;
+  min-height: 52px;
+  padding: 0.6rem 0.8rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.game-host-toolbar span {
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.closed-game-host {
+  min-height: 368px;
+  background: #020617;
+}
+
+.closed-game-host > div {
+  min-height: 368px;
+}
+
+.review-delete-button {
+  margin-top: 0.65rem;
+}
+
 .ranking-game-filters {
   margin-top: 0;
 }
@@ -1377,6 +1437,14 @@ textarea:focus-visible {
   border: 1px solid var(--line);
   border-radius: 18px;
   background: var(--panel);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.12);
+  transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+}
+
+.store-item:hover {
+  transform: translateY(-3px);
+  border-color: rgba(255, 209, 82, 0.42);
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.24);
 }
 
 .store-item-art {
@@ -1566,6 +1634,7 @@ textarea:focus-visible {
   border: 1px solid rgba(255, 209, 82, 0.24);
   border-radius: 16px;
   background: rgba(25, 24, 37, 0.84);
+  transition: border-color 180ms ease, box-shadow 180ms ease;
 }
 
 .profile-game-icon {
@@ -1917,7 +1986,8 @@ textarea:focus-visible {
     display: none;
   }
 
-  .mobile-nav .mobile-sound-toggle {
+  .mobile-nav .mobile-sound-toggle,
+  .mobile-nav .mobile-music-toggle {
     display: flex;
   }
 
@@ -2059,6 +2129,10 @@ textarea:focus-visible {
   }
 
   .account-link span {
+    display: none;
+  }
+
+  .music-toggle-desktop {
     display: none;
   }
 

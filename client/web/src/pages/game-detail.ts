@@ -4,7 +4,7 @@ import { assetUrl, emptyState, escapeHtml, errorText, formatDate, formatNumber }
 import type { SessionIdentity } from "../session";
 import { isPlayer } from "../session";
 
-function reviewList(reviews: Review[]): string {
+function reviewList(reviews: Review[], identity: SessionIdentity | null): string {
   if (!reviews.length) return emptyState("Sé la primera persona en opinar", "Tu reseña ayudará a otros jugadores a elegir.");
   return `
     <div class="review-list">
@@ -16,6 +16,9 @@ function reviewList(reviews: Review[]): string {
           </div>
           <p>${escapeHtml(review.comment)}</p>
           <time datetime="${escapeHtml(review.created_at)}">${escapeHtml(formatDate(review.created_at))}</time>
+          ${isPlayer(identity) && (identity.player_id === review.player_id || identity.role === "admin" || identity.role === "moderator")
+            ? `<button class="button button-quiet review-delete-button" type="button" data-action="${identity.role === "admin" || identity.role === "moderator" ? "moderate-delete-review" : "delete-own-review"}" data-review-id="${escapeHtml(review.review_id)}">Eliminar reseña</button>`
+            : ""}
         </article>
       `).join("")}
     </div>
@@ -72,21 +75,27 @@ export async function renderGameDetail(
             ${(game.categories ?? []).map((category) => `<span class="filter-chip">${escapeHtml(category.name_category)}</span>`).join("")}
           </div>
           ${game.is_active && bundleIsSafe ? `
-            <a class="button button-gold" href="${escapeHtml(safeBundle)}" target="_blank" rel="noopener noreferrer">
-              Abrir minijuego <span aria-hidden="true">↗</span>
-            </a>
-            <p class="fine-print">El juego se abrirá en otra pestaña. La sincronización de puntuaciones requiere que el paquete esté integrado con PlatformSDK.</p>
+            <button class="button button-gold" type="button" data-action="launch-game" data-bundle-url="${escapeHtml(safeBundle)}" data-game-slug="${escapeHtml(game.name_slug)}">
+              Jugar ahora <span aria-hidden="true">▶</span>
+            </button>
+            <p class="fine-print">La partida se ejecutará dentro de la plataforma y el puntaje se enviará de forma segura al servidor.</p>
           ` : `
             <button class="button button-disabled" type="button" disabled>${game.is_active ? "Juego aún no publicado" : "Juego no disponible"}</button>
           `}
         </div>
       </article>
+      <section class="game-host-shell" id="game-host" aria-label="Minijuego" hidden>
+        <div class="game-host-toolbar">
+          <span id="game-host-status" role="status">Listo</span>
+          <button class="button button-quiet" type="button" data-action="close-game">Cerrar juego</button>
+        </div>
+      </section>
       <section class="content-panel review-panel" aria-labelledby="reviews-title">
         <div class="section-heading-row">
           <div><p class="section-kicker">Opiniones de jugadores</p><h2 id="reviews-title">Reseñas</h2></div>
           ${reviews ? `<span class="review-summary"><b>${reviews.average_rating.toFixed(1)}</b> / 5 · ${formatNumber(reviews.total_count)} reseñas</span>` : ""}
         </div>
-        ${reviews ? reviewForm(identity, game.name_slug) + reviewList(reviews.reviews ?? []) : `
+        ${reviews ? reviewForm(identity, game.name_slug) + reviewList(reviews.reviews ?? [], identity) : `
           <div class="notice notice-error" role="status"><p>No se pudieron cargar las reseñas: ${escapeHtml(errorText(reviewsResult[0].status === "rejected" ? reviewsResult[0].reason : "Error desconocido"))}</p></div>
           <button class="button button-secondary" type="button" data-action="retry-page">Intentar de nuevo</button>
         `}

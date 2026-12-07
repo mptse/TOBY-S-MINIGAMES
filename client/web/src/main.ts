@@ -13,8 +13,17 @@ import { renderStore } from "./pages/store";
 import { clearSession, getSession, isPlayer, restoreSession, setGuestSession, setPlayerSession } from "./session";
 import type { GuestIdentity } from "./session";
 import { assetUrl, errorText, formatNumber, imageFallbacks, pageError } from "./lib/view";
-import { isSoundEnabled, playClickSound, setSoundEnabled } from "./lib/sound";
+import {
+  isMusicEnabled,
+  isSoundEnabled,
+  playClickSound,
+  setMusicEnabled,
+  setSoundEnabled,
+  startBackgroundMusic,
+  stopBackgroundMusic,
+} from "./lib/sound";
 import { API_BASE_URL } from "./config";
+import { closeGameHost, launchGameHost } from "./lib/game-host";
 
 function getAppRoot(): HTMLElement {
   const root = document.querySelector<HTMLElement>("#app");
@@ -78,6 +87,18 @@ function updateSoundControls(): void {
     if (icon) icon.textContent = enabled ? "🔊" : "🔇";
     if (label) label.textContent = enabled ? "Sonido activado" : "Sonido desactivado";
     button.setAttribute("aria-label", enabled ? "Silenciar sonidos" : "Activar sonidos");
+    button.setAttribute("aria-pressed", String(enabled));
+  });
+}
+
+function updateMusicControls(): void {
+  const enabled = isMusicEnabled();
+  document.querySelectorAll<HTMLButtonElement>('[data-action="toggle-music"]').forEach((button) => {
+    const icon = button.querySelector<HTMLElement>("[data-music-icon]");
+    const label = button.querySelector<HTMLElement>("[data-music-label]");
+    if (icon) icon.textContent = enabled ? "♫" : "♪";
+    if (label) label.textContent = enabled ? "Música activada" : "Música desactivada";
+    button.setAttribute("aria-label", enabled ? "Pausar música ambiental" : "Activar música ambiental");
     button.setAttribute("aria-pressed", String(enabled));
   });
 }
@@ -265,8 +286,18 @@ async function handleClick(event: MouseEvent): Promise<void> {
     playClickSound();
   }
   const control = target.closest<HTMLElement>("[data-action]");
+  if (isMusicEnabled() && control?.dataset.action !== "toggle-music") startBackgroundMusic();
   if (!control) return;
   const action = control.dataset.action;
+
+  if (action === "toggle-music") {
+    const enabled = !isMusicEnabled();
+    setMusicEnabled(enabled);
+    updateMusicControls();
+    if (enabled) startBackgroundMusic();
+    else stopBackgroundMusic();
+    return;
+  }
 
   if (action === "toggle-sound") {
     const enabled = !isSoundEnabled();
@@ -289,6 +320,49 @@ async function handleClick(event: MouseEvent): Promise<void> {
 
   if (action === "retry-page") {
     await renderRoute();
+    return;
+  }
+
+  if (action === "launch-game") {
+    try {
+      await launchGameHost({
+        bundleUrl: control.dataset.bundleUrl ?? "",
+        gameSlug: control.dataset.gameSlug ?? "",
+        identity: getSession(),
+      });
+      document.querySelector<HTMLElement>("#game-host")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (error) {
+      showToast(errorText(error), "error");
+    }
+    return;
+  }
+
+  if (action === "close-game") {
+    closeGameHost();
+    return;
+  }
+
+  if (action === "delete-own-review") {
+    if (!window.confirm("¿Quieres eliminar tu reseña?")) return;
+    try {
+      await reviewsApi.remove(control.dataset.reviewId ?? "");
+      showToast("Eliminamos tu reseña.", "success");
+      await renderRoute();
+    } catch (error) {
+      showToast(errorText(error), "error");
+    }
+    return;
+  }
+
+  if (action === "moderate-delete-review") {
+    if (!window.confirm("¿Quieres eliminar esta reseña por moderación?")) return;
+    try {
+      await adminApi.deleteReview(control.dataset.reviewId ?? "");
+      showToast("Eliminamos la reseña.", "success");
+      await renderRoute();
+    } catch (error) {
+      showToast(errorText(error), "error");
+    }
     return;
   }
 
@@ -361,6 +435,7 @@ async function handleClick(event: MouseEvent): Promise<void> {
 }
 
 async function renderRoute(): Promise<void> {
+  closeGameHost();
   const route = routeFromHash();
   const mobileNav = document.querySelector<HTMLElement>("#mobile-nav");
   if (mobileNav) mobileNav.hidden = true;
@@ -469,6 +544,7 @@ async function startApp(): Promise<void> {
     showToast(`No pudimos validar tu sesión: ${errorText(error)}`, "error");
   }
   updateSoundControls();
+  updateMusicControls();
   updateHeader();
   await renderRoute();
 }

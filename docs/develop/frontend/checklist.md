@@ -2,6 +2,8 @@
 
 Seguimiento de las etapas para construir el frontend definitivo en `client/web/`. Cada etapa enlaza a su documento de alcance y criterios de aceptación.
 
+Consulta [Arquitectura y maquetación](./arquitectura-y-maquetacion.md) para conocer la estructura y la interfaz implementadas actualmente.
+
 ## Etapas por hacer
 
 - [ ] **[Etapa 1 — Base visual y estructura](etapa-1-frontend.md)**

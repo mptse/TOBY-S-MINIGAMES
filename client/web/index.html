@@ -49,6 +49,15 @@
           >
             <span data-sound-icon aria-hidden="true">🔊</span>
           </button>
+          <button
+            class="icon-button music-toggle-desktop"
+            type="button"
+            data-action="toggle-music"
+            aria-label="Activar música ambiental"
+            aria-pressed="false"
+          >
+            <span data-music-icon aria-hidden="true">♪</span>
+          </button>
           <a class="account-link" href="#/access" id="header-account">
             <img id="header-avatar" src="/assets/mascot_toby.png" alt="" />
             <span id="header-account-name">Entrar</span>
@@ -80,6 +89,16 @@
         >
           <span data-sound-icon aria-hidden="true">🔊</span>
           <span data-sound-label>Sonido activado</span>
+        </button>
+        <button
+          class="mobile-music-toggle"
+          type="button"
+          data-action="toggle-music"
+          aria-label="Activar música ambiental"
+          aria-pressed="false"
+        >
+          <span data-music-icon aria-hidden="true">♪</span>
+          <span data-music-label>Música desactivada</span>
         </button>
       </nav>
     </header>
