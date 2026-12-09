@@ -135,6 +135,7 @@ export interface Review {
   review_id: string;
   player_id: string;
   display_name: string;
+  avatar_path: string;
   rating: number;
   comment: string;
   created_at: string;

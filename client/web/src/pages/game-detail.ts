@@ -11,7 +11,10 @@ function reviewList(reviews: Review[], identity: SessionIdentity | null): string
       ${reviews.map((review) => `
         <article class="review-entry">
           <div class="review-entry-heading">
-            <strong>${escapeHtml(review.display_name)}</strong>
+            <div class="review-entry-author">
+              <img src="${escapeHtml(assetUrl(review.avatar_path))}" data-fallback="/assets/mascot_toby.png" alt="" loading="lazy" />
+              <strong>${escapeHtml(review.display_name)}</strong>
+            </div>
             <span class="rating-stars" aria-label="${review.rating} de 5 estrellas">${"★".repeat(Math.max(0, Math.min(5, review.rating)))}</span>
           </div>
           <p>${escapeHtml(review.comment)}</p>
