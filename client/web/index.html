@@ -63,6 +63,16 @@
             <span id="header-account-name">Entrar</span>
           </a>
           <button
+            class="icon-button logout-button"
+            type="button"
+            data-action="logout"
+            aria-label="Cerrar sesión"
+            title="Cerrar sesión"
+            hidden
+          >
+            <span aria-hidden="true">⏻</span>
+          </button>
+          <button
             class="icon-button mobile-menu-button"
             type="button"
             data-action="toggle-menu"
@@ -99,6 +109,10 @@
         >
           <span data-music-icon aria-hidden="true">♪</span>
           <span data-music-label>Música desactivada</span>
+        </button>
+        <button class="mobile-logout-button" type="button" data-action="logout" hidden>
+          <span aria-hidden="true">⏻</span>
+          <span>Cerrar sesión</span>
         </button>
       </nav>
     </header>

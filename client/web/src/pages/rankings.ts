@@ -5,7 +5,7 @@ import { assetUrl, emptyState, escapeHtml, formatNumber } from "../lib/view";
 export type RankingPeriod = "all" | "daily" | "weekly";
 
 function rankingRow(entry: RankingEntry): string {
-  const place = entry.position <= 3 ? ["🥇", "🥈", "🥉"][entry.position - 1] : `#${entry.position}`;
+  const place = entry.rank <= 3 ? ["🥇", "🥈", "🥉"][entry.rank - 1] : `#${entry.rank}`;
   return `
     <tr>
       <td class="rank-position">${place}</td>

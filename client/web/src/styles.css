@@ -322,6 +322,17 @@ textarea:focus-visible {
   font-size: 1.15rem;
 }
 
+.logout-button {
+  color: #ffb4a8;
+  font-size: 1.05rem;
+}
+
+.logout-button:hover {
+  border-color: rgba(255, 120, 90, 0.5);
+  background: rgba(255, 90, 60, 0.12);
+  color: #ffd0c7;
+}
+
 .mobile-nav {
   padding: 0.45rem 1.5rem 1rem;
   border-top: 1px solid var(--line);
@@ -334,7 +345,8 @@ textarea:focus-visible {
 }
 
 .mobile-sound-toggle,
-.mobile-music-toggle {
+.mobile-music-toggle,
+.mobile-logout-button {
   display: none;
   width: 100%;
   min-height: 40px;
@@ -349,6 +361,10 @@ textarea:focus-visible {
   font-weight: 800;
   text-align: left;
   cursor: pointer;
+}
+
+.mobile-logout-button {
+  color: #ffb4a8;
 }
 
 .app-main {
@@ -1988,7 +2004,8 @@ textarea:focus-visible {
   }
 
   .mobile-nav .mobile-sound-toggle,
-  .mobile-nav .mobile-music-toggle {
+  .mobile-nav .mobile-music-toggle,
+  .mobile-nav .mobile-logout-button {
     display: flex;
   }
 

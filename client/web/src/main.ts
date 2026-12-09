@@ -77,6 +77,10 @@ function updateHeader(): void {
   document.querySelectorAll<HTMLElement>(".admin-nav-link").forEach((link) => {
     link.hidden = !canModerate;
   });
+
+  document.querySelectorAll<HTMLElement>(".logout-button, .mobile-logout-button").forEach((button) => {
+    button.hidden = identity === null;
+  });
 }
 
 function updateSoundControls(): void {

@@ -1,5 +1,7 @@
-import { API_ORIGIN } from "../config";
+import { API_ORIGIN, STORAGE_BASE_URL } from "../config";
 import { ApiError } from "../api";
+
+const STORAGE_PATH_PREFIXES = ["avatars/", "games/", "store/"];
 
 export function escapeHtml(value: unknown): string {
   return String(value ?? "").replace(/[&<>"']/g, (character) => {
@@ -27,8 +29,16 @@ export function formatDate(value: string): string {
 
 export function assetUrl(path: string | null | undefined, fallback = "/assets/mascot_toby.png"): string {
   if (!path?.trim()) return fallback;
+  const value = path.trim();
+  if (/^(https?:|data:|blob:)/i.test(value)) return value;
+
+  const relative = value.replace(/^\/+/, "");
+  if (STORAGE_PATH_PREFIXES.some((prefix) => relative.startsWith(prefix))) {
+    return `${STORAGE_BASE_URL}/${relative}`;
+  }
+
   try {
-    const url = new URL(path, `${API_ORIGIN}/`);
+    const url = new URL(value, `${API_ORIGIN}/`);
     return url.protocol === "http:" || url.protocol === "https:" ? url.href : fallback;
   } catch {
     return fallback;

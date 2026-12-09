@@ -89,7 +89,7 @@ export interface RecordScoreResponse {
 }
 
 export interface RankingEntry {
-  position: number;
+  rank: number;
   player_id: string;
   nickname: string;
   display_name: string;
