@@ -36,9 +36,16 @@ func Load() *Config {
 	}
 
 	port := getEnv("PORT", "8080")
+	environment := getEnv("ENVIRONMENT", "development")
+
+	corsOrigins := parseCSV(getEnv("CORS_ALLOWED_ORIGINS", ""))
+	if len(corsOrigins) == 0 && environment == "development" {
+		corsOrigins = developmentCORSOrigins()
+	}
+
 	return &Config{
 		Port:                 port,
-		Environment:          getEnv("ENVIRONMENT", "development"),
+		Environment:          environment,
 		DatabaseURL:          getEnv("DATABASE_URL", ""),
 		JWTSecret:            getEnv("JWT_SECRET", ""),
 		JWTExpirationHours:   expHours,
@@ -47,8 +54,19 @@ func Load() *Config {
 		StoragePublicURL:     getEnv("STORAGE_PUBLIC_URL", "http://localhost:"+port+"/uploads"),
 		StorageSigningSecret: getEnv("STORAGE_SIGNING_SECRET", ""),
 		UpstashBlobToken:     getEnv("UPSTASH_BLOB_TOKEN", ""),
-		CORSAllowedOrigins:   parseCSV(getEnv("CORS_ALLOWED_ORIGINS", "")),
+		CORSAllowedOrigins:   corsOrigins,
 		RequireMatchToken:    parseBool(getEnv("REQUIRE_MATCH_TOKEN", "false")),
+	}
+}
+
+// developmentCORSOrigins retorna los origenes permitidos por defecto en desarrollo:
+// el cliente Vite (5173) y el mock-client servido por nginx/docker-compose (3000).
+func developmentCORSOrigins() []string {
+	return []string{
+		"http://localhost:5173",
+		"http://127.0.0.1:5173",
+		"http://localhost:3000",
+		"http://127.0.0.1:3000",
 	}
 }
 
