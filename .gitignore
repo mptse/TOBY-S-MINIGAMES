@@ -75,6 +75,7 @@ postgres-data/
 *.sqlite
 *.sqlite3
 *.db
+tobys_minigames-backup.sql
 
 # Overrides locales de Docker Compose
 docker-compose.override.yml
