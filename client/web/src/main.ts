@@ -219,8 +219,14 @@ async function submitForm(form: HTMLFormElement): Promise<void> {
 
     if (formType === "review") {
       const slug = form.dataset.slug ?? "";
-      await reviewsApi.create(slug, { rating: Number(field(form, "rating")), comment: field(form, "comment") });
-      showToast("Tu reseña ya está publicada.", "success");
+      const input = { rating: Number(field(form, "rating")), comment: field(form, "comment") };
+      if (form.dataset.reviewId) {
+        await reviewsApi.update(form.dataset.reviewId, input);
+        showToast("Actualizamos tu reseña.", "success");
+      } else {
+        await reviewsApi.create(slug, input);
+        showToast("Tu reseña ya está publicada.", "success");
+      }
       await renderRoute();
       return;
     }
@@ -332,8 +338,8 @@ async function handleClick(event: MouseEvent): Promise<void> {
   if (action === "admin-page") {
     const list = control.dataset.list;
     const offset = control.dataset.offset;
-    if ((list === "players" || list === "reviews") && offset !== undefined) {
-      navigateAdminQuery({ [`${list === "players" ? "player" : "review"}_offset`]: offset });
+    if ((list === "players" || list === "reviews" || list === "reports") && offset !== undefined) {
+      navigateAdminQuery({ [`${list === "players" ? "player" : list === "reviews" ? "review" : "report"}_offset`]: offset });
     }
     return;
   }
@@ -372,6 +378,11 @@ async function handleClick(event: MouseEvent): Promise<void> {
   }
 
   if (action === "launch-game") {
+    if (!getSession()) {
+      showToast("Inicia sesión o explora como invitado para jugar.", "info");
+      navigate("access");
+      return;
+    }
     try {
       await launchGameHost({
         bundleUrl: control.dataset.bundleUrl ?? "",
@@ -530,6 +541,7 @@ async function renderRoute(): Promise<void> {
         const gameId = rawGameId && /^[1-9]\d*$/.test(rawGameId) ? Number(rawGameId) : undefined;
         const filters: AdminPageFilters = {
           status,
+          reportOffset: parseNonNegativeInteger(route.query.get("report_offset")),
           playerSearch: route.query.get("player_search") ?? "",
           playerRole,
           playerOffset: parseNonNegativeInteger(route.query.get("player_offset")),
@@ -575,7 +587,7 @@ document.addEventListener("input", (event) => {
 document.addEventListener("change", (event) => {
   const target = event.target;
   if (target instanceof HTMLSelectElement && target.id === "report-status-filter") {
-    navigateAdminQuery({ status: target.value });
+    navigateAdminQuery({ status: target.value, report_offset: "0" });
   }
 });
 window.addEventListener("hashchange", () => void renderRoute());

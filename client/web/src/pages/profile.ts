@@ -77,7 +77,9 @@ function inventoryItems(items: InventoryItem[] | null, error: unknown): string {
           <div><strong>${escapeHtml(item.item_name)}</strong><small>${escapeHtml(item.desc_item)}</small></div>
           ${item.is_equiped
             ? `<span class="equipped-label">En uso</span>`
-            : `<button class="button button-quiet" type="button" data-action="equip-item" data-item-id="${escapeHtml(item.item_id)}">Equipar</button>`
+            : item.categoria_slug === "avatar"
+              ? `<button class="button button-quiet" type="button" data-action="equip-item" data-item-id="${escapeHtml(item.item_id)}">Equipar</button>`
+              : `<button class="button button-quiet" type="button" disabled>Próximamente</button>`
           }
         </div>
       `).join("")}

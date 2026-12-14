@@ -6,12 +6,14 @@ import type { SessionIdentity } from "../session";
 
 const categoryNames: Record<string, string> = {
   avatar: "Avatares",
+  frame: "Marcos",
   theme: "Temas",
   title: "Títulos",
 };
 
 function itemCard(item: StoreItem, ownedItems: Map<string, InventoryItem>, canBuy: boolean): string {
   const owned = ownedItems.get(item.item_id);
+  const available = item.metadata?.available !== false;
   const iconPath = typeof item.metadata?.asset_path === "string" ? item.metadata.asset_path : "";
   const image = assetUrl(iconPath, item.categoria_slug === "avatar" ? "/assets/mascot_bubble.png" : "/assets/mascot_toby.png");
   return `
@@ -26,10 +28,14 @@ function itemCard(item: StoreItem, ownedItems: Map<string, InventoryItem>, canBu
         <p>${escapeHtml(item.desc_item)}</p>
         <div class="store-item-bottom">
           <strong class="item-price"><span aria-hidden="true">🪙</span> ${formatNumber(item.price)}</strong>
-          ${owned
+          ${!available
+            ? `<button class="button button-quiet" type="button" disabled>Próximamente</button>`
+            : owned
             ? owned.is_equiped
               ? `<button class="button button-quiet" type="button" disabled>Equipado</button>`
-              : `<button class="button button-outline" type="button" data-action="equip-item" data-item-id="${escapeHtml(item.item_id)}">Equipar</button>`
+              : item.categoria_slug === "avatar"
+                ? `<button class="button button-outline" type="button" data-action="equip-item" data-item-id="${escapeHtml(item.item_id)}">Equipar</button>`
+                : `<button class="button button-quiet" type="button" disabled>Próximamente</button>`
             : canBuy
               ? `<button class="button button-gold" type="button" data-action="buy-item" data-item-id="${escapeHtml(item.item_id)}">Canjear</button>`
               : `<a class="button button-outline" href="#/access">Iniciar sesión</a>`

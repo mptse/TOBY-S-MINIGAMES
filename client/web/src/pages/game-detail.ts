@@ -28,26 +28,26 @@ function reviewList(reviews: Review[], identity: SessionIdentity | null): string
   `;
 }
 
-function reviewForm(identity: SessionIdentity | null, slug: string): string {
+function reviewForm(identity: SessionIdentity | null, slug: string, ownReview?: Review): string {
   if (!isPlayer(identity)) {
     return `<p class="inline-note">Inicia sesión con una cuenta para publicar una reseña. <a href="#/access">Entrar</a></p>`;
   }
   return `
-    <form class="review-form" data-form="review" data-slug="${escapeHtml(slug)}">
+    <form class="review-form" data-form="review" data-slug="${escapeHtml(slug)}" data-review-id="${escapeHtml(ownReview?.review_id ?? "")}">
       <label>Tu calificación
         <select name="rating" required>
-          <option value="5">5 — Me encantó</option>
-          <option value="4">4 — Me gustó</option>
-          <option value="3">3 — Estuvo bien</option>
-          <option value="2">2 — No fue para mí</option>
-          <option value="1">1 — No me gustó</option>
+          <option value="5" ${ownReview?.rating === 5 ? "selected" : ""}>5 — Me encantó</option>
+          <option value="4" ${ownReview?.rating === 4 ? "selected" : ""}>4 — Me gustó</option>
+          <option value="3" ${ownReview?.rating === 3 ? "selected" : ""}>3 — Estuvo bien</option>
+          <option value="2" ${ownReview?.rating === 2 ? "selected" : ""}>2 — No fue para mí</option>
+          <option value="1" ${ownReview?.rating === 1 ? "selected" : ""}>1 — No me gustó</option>
         </select>
       </label>
       <label>Tu reseña
-        <textarea name="comment" rows="3" required maxlength="2000" placeholder="¿Qué te pareció este minijuego?"></textarea>
+        <textarea name="comment" rows="3" required maxlength="2000" placeholder="¿Qué te pareció este minijuego?">${escapeHtml(ownReview?.comment ?? "")}</textarea>
       </label>
       <p class="form-message" role="status"></p>
-      <button class="button button-gold" type="submit">Publicar reseña</button>
+      <button class="button button-gold" type="submit">${ownReview ? "Guardar cambios" : "Publicar reseña"}</button>
     </form>
   `;
 }
@@ -60,6 +60,9 @@ export async function renderGameDetail(
   const reviewsResult = await Promise.allSettled([reviewsApi.listByGame(slug)]);
   const reviewsResponse = reviewsResult[0];
   const reviews = reviewsResponse.status === "fulfilled" ? reviewsResponse.value : null;
+  const ownReview = isPlayer(identity)
+    ? reviews?.reviews.find((review) => review.player_id === identity.player_id)
+    : undefined;
   const safeBundle = game.bundle_url ? assetUrl(game.bundle_url, "") : "";
   const bundleIsSafe = safeBundle.startsWith("http://") || safeBundle.startsWith("https://");
 
@@ -98,7 +101,7 @@ export async function renderGameDetail(
           <div><p class="section-kicker">Opiniones de jugadores</p><h2 id="reviews-title">Reseñas</h2></div>
           ${reviews ? `<span class="review-summary"><b>${reviews.average_rating.toFixed(1)}</b> / 5 · ${formatNumber(reviews.total_count)} reseñas</span>` : ""}
         </div>
-        ${reviews ? reviewForm(identity, game.name_slug) + reviewList(reviews.reviews ?? [], identity) : `
+        ${reviews ? reviewForm(identity, game.name_slug, ownReview) + reviewList(reviews.reviews ?? [], identity) : `
           <div class="notice notice-error" role="status"><p>No se pudieron cargar las reseñas: ${escapeHtml(errorText(reviewsResult[0].status === "rejected" ? reviewsResult[0].reason : "Error desconocido"))}</p></div>
           <button class="button button-secondary" type="button" data-action="retry-page">Intentar de nuevo</button>
         `}

@@ -81,11 +81,26 @@ export interface MatchRecord {
 }
 
 export interface RecordScoreResponse {
-  match_id: string;
-  score_obtained: number;
+  persisted: boolean;
+  match_id?: string;
+  game_slug: string;
+  game_mode: string;
+  score: number;
   xp_earned: number;
   tobycoins_earned: number;
-  is_guest: boolean;
+  total_exp?: number;
+  total_tobycoin?: number;
+  highest_score?: number;
+  matches_played?: number;
+}
+
+export interface MatchSessionResponse {
+  session_id: string;
+  match_token: string;
+  game_slug: string;
+  game_mode: string;
+  issued_at: string;
+  expires_at: string;
 }
 
 export interface RankingEntry {

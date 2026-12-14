@@ -236,6 +236,21 @@ async function loadCatalogCategories() {
 
 document.getElementById("btn-reload-catalog").addEventListener("click", loadCatalogCategories);
 
+document.getElementById("btn-start-match-session").addEventListener("click", async () => {
+  const form = document.getElementById("form-record-score");
+  const gameSlug = form.elements.game_slug.value.trim();
+  const gameMode = form.elements.game_mode.value.trim() || "standard";
+  const res = await apiRequest("POST", "/scores/sessions", {
+    game_slug: gameSlug,
+    game_mode: gameMode,
+  }, true);
+  renderResponse(res);
+  if (res.ok && res.data?.data) {
+    form.elements.match_token.value = res.data.data.match_token || "";
+    form.elements.client_match_id.value = res.data.data.session_id || "";
+  }
+});
+
 document.getElementById("form-record-score").addEventListener("submit", async (e) => {
   e.preventDefault();
   const fd = new FormData(e.target);
@@ -243,6 +258,9 @@ document.getElementById("form-record-score").addEventListener("submit", async (e
     game_slug: fd.get("game_slug").toString().trim(),
     game_mode: fd.get("game_mode")?.toString().trim() || "standard",
     score: Number(fd.get("score")),
+    duration_seconds: Number(fd.get("duration_seconds")),
+    match_token: fd.get("match_token").toString().trim(),
+    client_match_id: fd.get("client_match_id").toString().trim(),
   };
   const rawGameData = fd.get("game_data")?.toString().trim();
   if (rawGameData) {

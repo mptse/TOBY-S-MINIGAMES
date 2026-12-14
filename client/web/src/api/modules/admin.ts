@@ -109,8 +109,12 @@ export const adminApi = {
     );
   },
 
-  listReports(status?: ReportStatus): Promise<{ reports: Report[] }> {
-    const qs = status ? `?status=${encodeURIComponent(status)}` : "";
+  listReports(status?: ReportStatus, limit = 20, offset = 0): Promise<{ reports: Report[] }> {
+    const qs = queryString({
+      status,
+      limit,
+      offset,
+    });
     return httpClient.request<{ reports: Report[] }>(`/admin/reports${qs}`, { auth: true });
   },
 

@@ -8,6 +8,7 @@ const pageSize = 20;
 
 export interface AdminPageFilters {
   status?: ReportStatus;
+  reportOffset: number;
   playerSearch?: string;
   playerRole?: PlayerRole;
   playerOffset: number;
@@ -51,11 +52,17 @@ function reportRow(report: Report): string {
   `;
 }
 
-function reportsSection(reports: Report[] | null, error: unknown): string {
+function reportsSection(reports: Report[] | null, error: unknown, offset: number): string {
   if (!reports) return `<div class="notice notice-error" role="alert"><p>No se pudieron cargar los reportes: ${escapeHtml(errorText(error))}</p></div>`;
-  return reports.length
-    ? `<div class="admin-report-list">${reports.map(reportRow).join("")}</div>`
-    : emptyState("No hay reportes para revisar", "Los reportes nuevos aparecerán aquí.");
+  if (!reports.length && offset === 0) return emptyState("No hay reportes para revisar", "Los reportes nuevos aparecerán aquí.");
+  return `
+    ${reports.length ? `<div class="admin-report-list">${reports.map(reportRow).join("")}</div>` : emptyState("No hay más reportes", "No quedan reportes en esta página.")}
+    <nav class="admin-pagination" aria-label="Paginación de reportes">
+      <button class="button button-quiet" type="button" data-action="admin-page" data-list="reports" data-offset="${Math.max(0, offset - pageSize)}" ${offset === 0 ? "disabled" : ""}>Anterior</button>
+      <span>Reportes ${reports.length ? offset + 1 : 0}–${offset + reports.length}</span>
+      <button class="button button-quiet" type="button" data-action="admin-page" data-list="reports" data-offset="${offset + pageSize}" ${reports.length < pageSize ? "disabled" : ""}>Siguiente</button>
+    </nav>
+  `;
 }
 
 function pageControls(list: "players" | "reviews", offset: number, total: number): string {
@@ -186,7 +193,7 @@ export async function renderAdmin(identity: SessionIdentity | null, filters: Adm
 
   const canManageGames = identity.role === "admin";
   const [reportsResult, playersResult, reviewsResult, gamesResult] = await Promise.allSettled([
-    adminApi.listReports(filters.status),
+    adminApi.listReports(filters.status, pageSize, filters.reportOffset),
     canManageGames
       ? adminApi.listPlayers({
           search: filters.playerSearch,
@@ -225,7 +232,7 @@ export async function renderAdmin(identity: SessionIdentity | null, filters: Adm
             </select>
           </label>
         </div>
-        ${reportsSection(reports, reportsResult.status === "rejected" ? reportsResult.reason : null)}
+        ${reportsSection(reports, reportsResult.status === "rejected" ? reportsResult.reason : null, filters.reportOffset)}
       </section>
       ${!canManageGames ? "" : playersSection(
         players,

@@ -36,7 +36,7 @@
         <form id="form-register" class="card">
           <h3>POST /auth/register</h3>
           <input name="email" type="email" placeholder="email@example.com" required />
-          <input name="password" type="password" placeholder="password (min 6)" required />
+          <input name="password" type="password" placeholder="password (min 8)" minlength="8" required />
           <input name="nickname" type="text" placeholder="nickname" required />
           <button type="submit">Registrar</button>
         </form>
@@ -117,10 +117,14 @@
         <h2>4. Scores (<code>/scores</code>, <code>/users/me/matches</code>)</h2>
 
         <form id="form-record-score" class="card">
-          <h3>POST /scores (Player o Guest)</h3>
+          <h3>POST /scores/sessions y POST /scores (Player o Guest)</h3>
           <input name="game_slug" type="text" placeholder="game_slug (ej. trivia)" value="trivia" required />
           <input name="game_mode" type="text" placeholder="game_mode (ej. standard)" value="standard" />
+          <button id="btn-start-match-session" type="button" class="btn-secondary">Crear sesión de partida</button>
+          <input name="match_token" type="text" placeholder="match_token (se completa al crear sesión)" required />
+          <input name="client_match_id" type="text" placeholder="client_match_id (se completa al crear sesión)" required />
           <input name="score" type="number" placeholder="score (ej. 1500)" required />
+          <input name="duration_seconds" type="number" min="0" step="0.1" placeholder="duration_seconds" value="10" required />
           <input name="game_data" type="text" placeholder='game_data JSON opcional (ej. {"level":2})' />
           <button type="submit">Enviar Puntaje</button>
         </form>
