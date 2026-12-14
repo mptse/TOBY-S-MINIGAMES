@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/toby-minigames/server/internal/modules/reviews/domain"
 	"gorm.io/gorm"
 )
@@ -44,6 +45,10 @@ func NewPostgresReviewRepository(db *gorm.DB) *PostgresReviewRepository {
 func (r *PostgresReviewRepository) Create(ctx context.Context, review *domain.GameReview) error {
 	model := FromDomainGameReview(review)
 	if err := r.db.WithContext(ctx).Create(model).Error; err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "idx_game_reviews_player_game" {
+			return fmt.Errorf("%w: %v", domain.ErrReviewAlreadyExists, err)
+		}
 		return fmt.Errorf("failed to create review: %w", err)
 	}
 	return nil

@@ -10,6 +10,7 @@ import (
 // Errores de dominio del modulo economy.
 var (
 	ErrItemNotFound          = errors.New("item not found")
+	ErrItemUnavailable       = errors.New("item is not available")
 	ErrPlayerNotFound        = errors.New("player not found")
 	ErrItemAlreadyOwned      = errors.New("item already owned")
 	ErrInsufficientFunds     = errors.New("insufficient tobycoin balance")

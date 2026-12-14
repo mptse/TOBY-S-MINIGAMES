@@ -9,7 +9,10 @@ import (
 )
 
 // ErrReviewNotFound indica que la resena solicitada no existe.
-var ErrReviewNotFound = errors.New("review not found")
+var (
+	ErrReviewNotFound      = errors.New("review not found")
+	ErrReviewAlreadyExists = errors.New("player already reviewed this game")
+)
 
 // ReviewWithAuthor representa una resena junto con los datos publicos de su autor.
 type ReviewWithAuthor struct {

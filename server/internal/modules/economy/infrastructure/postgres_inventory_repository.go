@@ -93,6 +93,13 @@ func (r *PostgresInventoryRepository) PurchaseItemTransaction(ctx context.Contex
 			}
 			return fmt.Errorf("failed to load item: %w", err)
 		}
+		metadata, err := database.JSONBToMap(item.Metadata)
+		if err != nil {
+			return fmt.Errorf("failed to parse store item metadata: %w", err)
+		}
+		if available, defined := metadata["available"].(bool); defined && !available {
+			return domain.ErrItemUnavailable
+		}
 
 		var ownedCount int64
 		if err := tx.Model(&InventoryModel{}).
