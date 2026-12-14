@@ -97,6 +97,9 @@ func (s *ReviewService) CreateReview(ctx context.Context, playerID uuid.UUID, ga
 	}
 
 	if err := s.reviewRepo.Create(ctx, review); err != nil {
+		if errors.Is(err, reviewsDomain.ErrReviewAlreadyExists) {
+			return nil, appErrors.Conflict("you have already reviewed this game")
+		}
 		return nil, appErrors.Internal("failed to create review")
 	}
 	return review, nil

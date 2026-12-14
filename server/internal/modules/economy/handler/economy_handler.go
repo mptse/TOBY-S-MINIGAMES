@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -27,7 +28,7 @@ func NewEconomyHandler(service *application.EconomyService) *EconomyHandler {
 // RegisterRoutes registra las rutas de tienda e inventario bajo /api/v1.
 func (h *EconomyHandler) RegisterRoutes(rg *gin.RouterGroup, authMW, playerOnlyMW gin.HandlerFunc) {
 	rg.GET("/store/items", h.ListStoreItems)
-	rg.POST("/store/purchase", authMW, playerOnlyMW, h.PurchaseItem)
+	rg.POST("/store/purchase", authMW, playerOnlyMW, middleware.NewRateLimitMiddleware(10, time.Minute), h.PurchaseItem)
 	rg.GET("/users/me/inventory", authMW, playerOnlyMW, h.ListMyInventory)
 	rg.PATCH("/users/me/inventory/:item_id/equip", authMW, playerOnlyMW, h.EquipItem)
 }

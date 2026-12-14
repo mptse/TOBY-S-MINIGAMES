@@ -53,6 +53,8 @@ func (s *EconomyService) PurchaseItem(ctx context.Context, playerID, itemID uuid
 			return nil, appErrors.NotFound("player not found")
 		case errors.Is(err, economyDomain.ErrItemNotFound):
 			return nil, appErrors.NotFound("store item not found")
+		case errors.Is(err, economyDomain.ErrItemUnavailable):
+			return nil, appErrors.ConflictWithCode("ITEM_UNAVAILABLE", "this store item is not available yet")
 		case errors.Is(err, economyDomain.ErrItemAlreadyOwned):
 			return nil, appErrors.ConflictWithCode(appErrors.CodeItemAlreadyOwned, "player already owns this item")
 		case errors.Is(err, economyDomain.ErrInsufficientFunds):

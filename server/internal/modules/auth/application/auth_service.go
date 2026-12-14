@@ -38,9 +38,9 @@ type GuestSession struct {
 func (s *AuthService) Register(ctx context.Context, email, password, nickname string) (string, *usersDomain.Player, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 
-	if email == "" || len(email) > 255 || !strings.Contains(email, "@") || len(password) < 6 || len(password) > 72 {
+	if email == "" || len(email) > 255 || !strings.Contains(email, "@") || len(password) < 8 || len(password) > 72 {
 		return "", nil, appErrors.Validation("invalid registration fields", map[string]string{
-			"requirements": "valid email (<=255 chars), password (6..72 chars), and valid nickname are required",
+			"requirements": "valid email (<=255 chars), password (8..72 chars), and valid nickname are required",
 		})
 	}
 

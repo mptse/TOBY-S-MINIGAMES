@@ -4,11 +4,13 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/toby-minigames/server/internal/modules/auth/application"
 	"github.com/toby-minigames/server/internal/modules/auth/handler/dto"
 	appErrors "github.com/toby-minigames/server/internal/shared/errors"
+	"github.com/toby-minigames/server/internal/shared/middleware"
 	"github.com/toby-minigames/server/internal/shared/response"
 )
 
@@ -25,9 +27,9 @@ func NewAuthHandler(service *application.AuthService) *AuthHandler {
 // RegisterRoutes registra las rutas publicas de autenticacion bajo /auth.
 func (h *AuthHandler) RegisterRoutes(rg *gin.RouterGroup) {
 	authGroup := rg.Group("/auth")
-	authGroup.POST("/register", h.Register)
-	authGroup.POST("/login", h.Login)
-	authGroup.POST("/guest", h.Guest)
+	authGroup.POST("/register", middleware.NewRateLimitMiddleware(5, time.Minute), h.Register)
+	authGroup.POST("/login", middleware.NewRateLimitMiddleware(10, time.Minute), h.Login)
+	authGroup.POST("/guest", middleware.NewRateLimitMiddleware(20, time.Minute), h.Guest)
 }
 
 // Register maneja POST /api/v1/auth/register.

@@ -3,6 +3,7 @@ package handler
 import (
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -25,7 +26,7 @@ func NewReportHandler(service *application.ReportService) *ReportHandler {
 
 // RegisterRoutes registra rutas de reportes para jugadores autenticados.
 func (h *ReportHandler) RegisterRoutes(rg *gin.RouterGroup, authMW, playerOnlyMW gin.HandlerFunc) {
-	rg.POST("/reports", authMW, playerOnlyMW, h.Create)
+	rg.POST("/reports", authMW, playerOnlyMW, middleware.NewRateLimitMiddleware(5, time.Hour), h.Create)
 	rg.GET("/users/me/reports", authMW, playerOnlyMW, h.ListMine)
 }
 

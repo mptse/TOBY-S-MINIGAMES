@@ -3,6 +3,7 @@ package handler
 import (
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -26,7 +27,7 @@ func NewReviewHandler(service *application.ReviewService) *ReviewHandler {
 // RegisterRoutes registra rutas publicas y de jugadores para resenas.
 func (h *ReviewHandler) RegisterRoutes(rg *gin.RouterGroup, authMW, playerOnlyMW gin.HandlerFunc) {
 	rg.GET("/games/:slug/reviews", h.ListByGame)
-	rg.POST("/games/:slug/reviews", authMW, playerOnlyMW, h.Create)
+	rg.POST("/games/:slug/reviews", authMW, playerOnlyMW, middleware.NewRateLimitMiddleware(5, time.Hour), h.Create)
 
 	reviewsGroup := rg.Group("/reviews")
 	reviewsGroup.Use(authMW, playerOnlyMW)

@@ -8,7 +8,7 @@ import (
 // RegisterRequest representa el payload de entrada para registrar un nuevo jugador.
 type RegisterRequest struct {
 	Email    string `json:"email" binding:"required,email"`
-	Password string `json:"password" binding:"required,min=6"`
+	Password string `json:"password" binding:"required,min=8"`
 	Nickname string `json:"nickname" binding:"required"`
 }
 
