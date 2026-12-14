@@ -36,7 +36,7 @@ async function main() {
   );
   for (const game of catalog.games) {
     assert.ok(game.bundle_url, `${game.name_slug} must have a published bundle`);
-    const bundle = await fetch(game.bundle_url);
+    const bundle = await fetch(new URL(game.bundle_url, apiBase));
     assert.equal(bundle.status, 200, `${game.name_slug} bundle must be publicly readable`);
     assert.match(await bundle.text(), /<html/i, `${game.name_slug} bundle must contain HTML`);
   }
