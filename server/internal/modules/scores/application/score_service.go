@@ -23,9 +23,22 @@ const (
 	MaxGameModeLength   = 100
 	MaxGameDataBytes    = 16 * 1024
 	MaxClientMatchIDLen = 100
+	MaxDurationSeconds  = 60 * 60
 	matchTokenTTL       = 2 * time.Hour
 	minMatchElapsed     = 1 * time.Second
 )
+
+var builtInModeScoreLimits = map[string]map[string]int{
+	"trivia": {
+		"standard": 3400,
+		"blitz":    4264,
+	},
+	"memory": {
+		"easy":     1854,
+		"standard": 2920,
+		"hard":     4317,
+	},
+}
 
 // MatchTokenService emite y valida tokens firmados de sesion de partida.
 type MatchTokenService interface {
@@ -128,6 +141,9 @@ func (s *ScoreService) StartMatchSession(ctx context.Context, subjectID, gameSlu
 	if len(gameMode) > MaxGameModeLength {
 		return nil, appErrors.Validation("game_mode exceeds maximum length of 100 characters", nil)
 	}
+	if err := validateBuiltInGameMode(game.Slug, gameMode); err != nil {
+		return nil, err
+	}
 
 	sessionID := uuid.NewString()
 	token, claims, err := s.tokenSvc.GenerateMatchToken(subjectID, game.Slug, gameMode, sessionID, matchTokenTTL)
@@ -202,8 +218,11 @@ func (s *ScoreService) RecordScoreWithInput(ctx context.Context, input RecordSco
 			"max": MaxScorePerMatch,
 		})
 	}
-	if input.DurationSeconds < 0 {
-		return nil, appErrors.Validation("duration_seconds cannot be negative", nil)
+	if input.DurationSeconds < 0 || input.DurationSeconds > MaxDurationSeconds {
+		return nil, appErrors.Validation("duration_seconds out of allowed range", map[string]any{
+			"min": 0,
+			"max": MaxDurationSeconds,
+		})
 	}
 
 	gameSlug := strings.TrimSpace(input.GameSlug)
@@ -218,7 +237,6 @@ func (s *ScoreService) RecordScoreWithInput(ctx context.Context, input RecordSco
 	if len(gameMode) > MaxGameModeLength {
 		return nil, appErrors.Validation("game_mode exceeds maximum length of 100 characters", nil)
 	}
-
 	if err := validateGameDataSize(input.GameData); err != nil {
 		return nil, err
 	}
@@ -232,6 +250,14 @@ func (s *ScoreService) RecordScoreWithInput(ctx context.Context, input RecordSco
 	}
 	if !game.IsActive {
 		return nil, appErrors.NotFound("game is not active")
+	}
+	if err := validateBuiltInGameMode(game.Slug, gameMode); err != nil {
+		return nil, err
+	}
+	if maxScore, knownMode := builtInModeScoreLimits[game.Slug][gameMode]; knownMode && input.Score > maxScore {
+		return nil, appErrors.Validation("score exceeds the allowed maximum for this game mode", map[string]any{
+			"max": maxScore,
+		})
 	}
 
 	clientMatchID := strings.TrimSpace(input.ClientMatchID)
@@ -251,7 +277,7 @@ func (s *ScoreService) RecordScoreWithInput(ctx context.Context, input RecordSco
 		if err != nil {
 			return nil, appErrors.Unauthorized("invalid or expired match_token")
 		}
-		if claims.Subject != input.SubjectID || claims.GameSlug != game.Slug {
+		if claims.Subject != input.SubjectID || claims.GameSlug != game.Slug || claims.GameMode != gameMode {
 			return nil, appErrors.Forbidden("match_token does not match player or game")
 		}
 		if claims.IssuedAt != nil {
@@ -259,8 +285,8 @@ func (s *ScoreService) RecordScoreWithInput(ctx context.Context, input RecordSco
 			if input.Score > 0 && elapsed < minMatchElapsed {
 				return nil, appErrors.Validation("match duration too short for submitted score", nil)
 			}
-			if input.DurationSeconds > elapsed.Seconds()+15 {
-				return nil, appErrors.Validation("reported duration exceeds elapsed session time", nil)
+			if input.DurationSeconds > elapsed.Seconds()+2 {
+				return nil, appErrors.Validation("reported duration is inconsistent with session time", nil)
 			}
 		}
 		clientMatchID = claims.SessionID
@@ -306,6 +332,16 @@ func (s *ScoreService) RecordScoreWithInput(ctx context.Context, input RecordSco
 		HighestScore:     &recorded.HighestScore,
 		MatchesPlayed:    &recorded.MatchesPlayed,
 	}, nil
+}
+
+func validateBuiltInGameMode(gameSlug, gameMode string) error {
+	if _, builtIn := builtInModeScoreLimits[gameSlug]; !builtIn {
+		return nil
+	}
+	if _, supported := builtInModeScoreLimits[gameSlug][gameMode]; !supported {
+		return appErrors.Validation("unsupported game_mode for this game", nil)
+	}
+	return nil
 }
 
 func validateGameDataSize(gameData map[string]any) error {

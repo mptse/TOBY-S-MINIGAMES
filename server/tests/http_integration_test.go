@@ -130,7 +130,7 @@ func TestHTTPIntegration_AuthUsersAndGames(t *testing.T) {
 	// 2. Register new player & duplicate email conflict
 	rec, env = doJSONRequest(t, router, http.MethodPost, "/api/v1/auth/register", map[string]string{
 		"email":    email,
-		"password": "example",
+		"password": "example123",
 		"nickname": "HttpTester",
 	}, "")
 	if rec.Code != http.StatusCreated || !env.Success {
@@ -148,7 +148,7 @@ func TestHTTPIntegration_AuthUsersAndGames(t *testing.T) {
 
 	rec, env = doJSONRequest(t, router, http.MethodPost, "/api/v1/auth/register", map[string]string{
 		"email":    email,
-		"password": "example",
+		"password": "example123",
 		"nickname": "Duplicate",
 	}, "")
 	if rec.Code != http.StatusConflict || env.Error == nil || env.Error.Code != "CONFLICT" {
@@ -158,7 +158,7 @@ func TestHTTPIntegration_AuthUsersAndGames(t *testing.T) {
 	// 3. Login with registered credentials
 	rec, env = doJSONRequest(t, router, http.MethodPost, "/api/v1/auth/login", map[string]string{
 		"email":    email,
-		"password": "example",
+		"password": "example123",
 	}, "")
 	if rec.Code != http.StatusOK || !env.Success {
 		t.Fatalf("expected 200 for login, got %d (%s)", rec.Code, rec.Body.String())
@@ -392,7 +392,7 @@ func TestHTTPIntegration_ScoresAndRankings(t *testing.T) {
 	registerPlayer := func(name string) (uuid.UUID, string) {
 		_, regEnv := doJSONRequest(t, router, http.MethodPost, "/api/v1/auth/register", map[string]string{
 			"email":    fmt.Sprintf("%s_%s@example.com", name, suffix),
-			"password": "example",
+			"password": "example123",
 			"nickname": name,
 		}, "")
 		var data struct {
@@ -409,11 +409,13 @@ func TestHTTPIntegration_ScoresAndRankings(t *testing.T) {
 	playerOneID, tokenOne = registerPlayer("Alice_" + suffix)
 	playerTwoID, tokenTwo = registerPlayer("Bob_" + suffix)
 
+	clientMatchID := uuid.NewString()
 	rec, env = doJSONRequest(t, router, http.MethodPost, "/api/v1/scores", map[string]any{
-		"game_slug": gameSlug,
-		"game_mode": "timed",
-		"score":     2500,
-		"game_data": map[string]any{"level": 4},
+		"game_slug":       gameSlug,
+		"game_mode":       "timed",
+		"score":           2500,
+		"game_data":       map[string]any{"level": 4},
+		"client_match_id": clientMatchID,
 	}, tokenOne)
 	if rec.Code != http.StatusCreated || !env.Success {
 		t.Fatalf("expected 201 for player 1 score, got %d (%s)", rec.Code, rec.Body.String())
@@ -428,6 +430,30 @@ func TestHTTPIntegration_ScoresAndRankings(t *testing.T) {
 	_ = json.Unmarshal(env.Data, &p1Res)
 	if !p1Res.Persisted || p1Res.TotalExp != 250 || p1Res.TotalTobycoin != 50 || p1Res.HighestScore != 2500 || p1Res.MatchesPlayed != 1 {
 		t.Fatalf("unexpected player 1 score result: %+v", p1Res)
+	}
+
+	rec, env = doJSONRequest(t, router, http.MethodPost, "/api/v1/scores", map[string]any{
+		"game_slug":       gameSlug,
+		"game_mode":       "timed",
+		"score":           3000,
+		"client_match_id": clientMatchID,
+	}, tokenOne)
+	if rec.Code != http.StatusOK || !env.Success {
+		t.Fatalf("expected 200 for replayed score, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	var replayedScore struct {
+		Score         int `json:"score"`
+		TotalExp      int `json:"total_exp"`
+		TotalTobycoin int `json:"total_tobycoin"`
+		HighestScore  int `json:"highest_score"`
+		MatchesPlayed int `json:"matches_played"`
+	}
+	if err := json.Unmarshal(env.Data, &replayedScore); err != nil {
+		t.Fatalf("failed decoding replayed score response: %v", err)
+	}
+	if replayedScore.Score != 2500 || replayedScore.TotalExp != 250 || replayedScore.TotalTobycoin != 50 ||
+		replayedScore.HighestScore != 2500 || replayedScore.MatchesPlayed != 1 {
+		t.Fatalf("replayed score changed recorded results: %+v", replayedScore)
 	}
 
 	rec, _ = doJSONRequest(t, router, http.MethodPost, "/api/v1/scores", map[string]any{

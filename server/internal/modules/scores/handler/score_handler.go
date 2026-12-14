@@ -3,6 +3,7 @@ package handler
 import (
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -26,8 +27,8 @@ func NewScoreHandler(service *application.ScoreService) *ScoreHandler {
 
 // RegisterRoutes registra las rutas de puntajes bajo /api/v1.
 func (h *ScoreHandler) RegisterRoutes(rg *gin.RouterGroup, authMW, playerOnlyMW gin.HandlerFunc) {
-	rg.POST("/scores/sessions", authMW, h.StartSession)
-	rg.POST("/scores", authMW, h.RecordScore)
+	rg.POST("/scores/sessions", authMW, middleware.NewRateLimitMiddleware(20, time.Minute), h.StartSession)
+	rg.POST("/scores", authMW, middleware.NewRateLimitMiddleware(30, time.Minute), h.RecordScore)
 	rg.GET("/users/me/matches", authMW, playerOnlyMW, h.ListMyMatches)
 }
 

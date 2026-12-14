@@ -87,17 +87,15 @@ func (r *PostgresMatchHistoryRepository) RecordMatchTransaction(
 
 	err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if match.ClientMatchID != nil && *match.ClientMatchID != "" {
-			var insertedID *uuid.UUID
-			res := tx.Raw(`
+			res := tx.Exec(`
 				INSERT INTO match_history (match_id, player_id, game_id, game_mode, score_obtained, xp_earned, tobycoins_earned, client_match_id, played_at)
 				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 				ON CONFLICT (player_id, client_match_id) WHERE client_match_id IS NOT NULL DO NOTHING
-				RETURNING match_id
-			`, match.ID, match.PlayerID, match.GameID, match.GameMode, match.ScoreObtained, match.XPEarned, match.TobycoinsEarned, *match.ClientMatchID, match.PlayedAt).Scan(&insertedID)
+			`, match.ID, match.PlayerID, match.GameID, match.GameMode, match.ScoreObtained, match.XPEarned, match.TobycoinsEarned, *match.ClientMatchID, match.PlayedAt)
 			if res.Error != nil {
 				return fmt.Errorf("failed to insert match history: %w", res.Error)
 			}
-			if res.RowsAffected == 0 || insertedID == nil {
+			if res.RowsAffected == 0 {
 				return r.loadExistingIdempotentResult(tx, match.PlayerID, match.GameID, *match.ClientMatchID, &result)
 			}
 		} else {

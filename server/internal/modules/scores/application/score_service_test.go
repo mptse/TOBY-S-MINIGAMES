@@ -111,6 +111,16 @@ func TestScoreService_SecurityAndIdempotency(t *testing.T) {
 	}); err == nil {
 		t.Error("expected validation error when match_token is missing")
 	}
+	if _, err := svc.RecordScoreWithInput(ctx, RecordScoreInput{
+		PlayerID:   playerID,
+		SubjectID:  playerID.String(),
+		GameSlug:   "trivia",
+		GameMode:   "standard",
+		Score:      0,
+		MatchToken: "invalid-token",
+	}); err == nil {
+		t.Error("expected rejection when match token is invalid")
+	}
 
 	// Score exceeding MaxScorePerMatch
 	if _, err := svc.RecordScoreWithInput(ctx, RecordScoreInput{
@@ -120,6 +130,10 @@ func TestScoreService_SecurityAndIdempotency(t *testing.T) {
 		Score:     MaxScorePerMatch + 1,
 	}); err == nil {
 		t.Error("expected validation error when score exceeds MaxScorePerMatch")
+	}
+
+	if _, err := svc.StartMatchSession(ctx, playerID.String(), "trivia", "impossible"); err == nil {
+		t.Error("expected validation error for unsupported built-in game mode")
 	}
 
 	// Oversized game_data (>16KB)
@@ -133,12 +147,77 @@ func TestScoreService_SecurityAndIdempotency(t *testing.T) {
 		t.Error("expected validation error for oversized game_data")
 	}
 
-	// Valid match token minted 5 seconds ago -> accepted once, idempotent replay on second submit
+	// A zero score can be accepted immediately and an exact replay stays idempotent.
 	sessionID := uuid.NewString()
 	oldToken, _, err := jwtMgr.GenerateMatchToken(playerID.String(), "trivia", "standard", sessionID, 10*time.Minute)
 	if err != nil {
 		t.Fatalf("GenerateMatchToken() error = %v", err)
 	}
+	if _, err := svc.RecordScoreWithInput(ctx, RecordScoreInput{
+		PlayerID:   playerID,
+		SubjectID:  playerID.String(),
+		GameSlug:   "trivia",
+		GameMode:   "blitz",
+		Score:      0,
+		MatchToken: oldToken,
+	}); err == nil {
+		t.Error("expected rejection when game mode does not match signed session")
+	}
+
+	blitzToken, _, err := jwtMgr.GenerateMatchToken(playerID.String(), "trivia", "blitz", uuid.NewString(), 10*time.Minute)
+	if err != nil {
+		t.Fatalf("GenerateMatchToken() for blitz error = %v", err)
+	}
+	if _, err := svc.RecordScoreWithInput(ctx, RecordScoreInput{
+		PlayerID:        playerID,
+		SubjectID:       playerID.String(),
+		GameSlug:        "trivia",
+		GameMode:        "blitz",
+		Score:           0,
+		DurationSeconds: MaxDurationSeconds + 1,
+		MatchToken:      blitzToken,
+	}); err == nil {
+		t.Error("expected rejection when match duration exceeds the allowed maximum")
+	}
+	if _, err := svc.RecordScoreWithInput(ctx, RecordScoreInput{
+		PlayerID:   playerID,
+		SubjectID:  playerID.String(),
+		GameSlug:   "trivia",
+		GameMode:   "blitz",
+		Score:      4265,
+		MatchToken: blitzToken,
+	}); err == nil {
+		t.Error("expected rejection when score exceeds the mode-specific maximum")
+	}
+	otherPlayerToken, _, err := jwtMgr.GenerateMatchToken(uuid.NewString(), "trivia", "standard", uuid.NewString(), 10*time.Minute)
+	if err != nil {
+		t.Fatalf("GenerateMatchToken() for another player error = %v", err)
+	}
+	if _, err := svc.RecordScoreWithInput(ctx, RecordScoreInput{
+		PlayerID:   playerID,
+		SubjectID:  playerID.String(),
+		GameSlug:   "trivia",
+		GameMode:   "standard",
+		Score:      0,
+		MatchToken: otherPlayerToken,
+	}); err == nil {
+		t.Error("expected rejection when match token belongs to another player")
+	}
+	otherGameToken, _, err := jwtMgr.GenerateMatchToken(playerID.String(), "memory", "standard", uuid.NewString(), 10*time.Minute)
+	if err != nil {
+		t.Fatalf("GenerateMatchToken() for another game error = %v", err)
+	}
+	if _, err := svc.RecordScoreWithInput(ctx, RecordScoreInput{
+		PlayerID:   playerID,
+		SubjectID:  playerID.String(),
+		GameSlug:   "trivia",
+		GameMode:   "standard",
+		Score:      0,
+		MatchToken: otherGameToken,
+	}); err == nil {
+		t.Error("expected rejection when match token is for another game")
+	}
+
 	// Note: minted <1s ago fails minMatchElapsed for positive score; score=0 is allowed immediately
 	out1, err := svc.RecordScoreWithInput(ctx, RecordScoreInput{
 		PlayerID:   playerID,

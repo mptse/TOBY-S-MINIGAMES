@@ -15,6 +15,7 @@ const (
 	CodeInsufficientFunds = "INSUFFICIENT_FUNDS"
 	CodeItemAlreadyOwned  = "ITEM_ALREADY_OWNED"
 	CodeInternal          = "INTERNAL_ERROR"
+	CodeRateLimited       = "RATE_LIMITED"
 )
 
 // AppError representa un error estructurado de aplicacion mapeable a HTTP.
@@ -91,6 +92,15 @@ func Internal(message string) *AppError {
 		Code:       CodeInternal,
 		Message:    message,
 		HTTPStatus: http.StatusInternalServerError,
+	}
+}
+
+// TooManyRequests crea un error HTTP 429 cuando se supera un limite de frecuencia.
+func TooManyRequests(message string) *AppError {
+	return &AppError{
+		Code:       CodeRateLimited,
+		Message:    message,
+		HTTPStatus: http.StatusTooManyRequests,
 	}
 }
 
