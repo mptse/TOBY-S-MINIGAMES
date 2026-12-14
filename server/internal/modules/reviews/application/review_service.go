@@ -57,6 +57,25 @@ func (s *ReviewService) ListGameReviews(ctx context.Context, gameSlug string, li
 	return res, nil
 }
 
+// ListForModeration pagina las resenas y permite filtrar por ID de juego.
+func (s *ReviewService) ListForModeration(ctx context.Context, gameID *int, limit, offset int) (*reviewsDomain.ReviewModerationListResult, error) {
+	if gameID != nil && *gameID < 1 {
+		return nil, appErrors.Validation("game_id must be a positive integer", nil)
+	}
+	if limit < 1 || limit > maxReviewsLimit {
+		return nil, appErrors.Validation("limit must be between 1 and 100", nil)
+	}
+	if offset < 0 {
+		return nil, appErrors.Validation("offset cannot be negative", nil)
+	}
+
+	result, err := s.reviewRepo.ListForModeration(ctx, gameID, limit, offset)
+	if err != nil {
+		return nil, appErrors.Internal("failed to list reviews for moderation")
+	}
+	return result, nil
+}
+
 // CreateReview registra una nueva resena validando rating (1..5) y comentario obligatorio.
 func (s *ReviewService) CreateReview(ctx context.Context, playerID uuid.UUID, gameSlug string, rating int, comment string) (*reviewsDomain.GameReview, error) {
 	game, err := s.gameRepo.FindBySlug(ctx, strings.TrimSpace(gameSlug))

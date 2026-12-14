@@ -259,9 +259,12 @@ Todas las respuestas expuestas por los handlers deben utilizar el formato unific
    - `GET /api/v1/admin/reports` (`ModeratorOrAdmin`): lista reportes con filtro opcional `?status=pending|in_review|reviewed|resolved|dismissed`.
    - `PATCH /api/v1/admin/reports/:id/status` (`ModeratorOrAdmin`): actualiza el estado del reporte.
 4. **Administración de Roles y Catálogo (`AdminOnly` — HT-03, HT-18):**
+   - `GET /api/v1/admin/players` (`AdminOnly`): lista jugadores con paginación (`limit` predeterminado `20`, rango `1..100`; `offset` predeterminado `0`) y filtros opcionales `search` (coincidencia parcial, sin distinción entre mayúsculas/minúsculas sobre `display_name` o `nickname`) y `role=player|moderator|admin`. Responde `{ "players": [{ "player_id", "nickname", "display_name", "role" }], "total_count", "limit", "offset" }`; no expone email ni credenciales. `search` admite hasta 100 caracteres. Parámetros inválidos responden `400 VALIDATION_ERROR`.
    - `PATCH /api/v1/admin/players/:id/role`: asigna `player`, `moderator` o `admin`.
    - `POST /api/v1/admin/games`: crea un nuevo minijuego en el catálogo (`409 CONFLICT` si el `name_slug` ya existe).
    - `PATCH /api/v1/admin/games/:slug`: actualiza metadatos o `is_active` para activar/desactivar juegos en caliente.
+5. **Bandeja de moderación de reseñas (`ModeratorOrAdmin`):**
+   - `GET /api/v1/admin/reviews`: lista reseñas de todos los juegos ordenadas por `created_at DESC` y `review_id DESC`; acepta `game_id` positivo opcional y paginación (`limit` predeterminado `20`, rango `1..100`; `offset` predeterminado `0`). Responde `{ "reviews": [{ "review_id", "player_id", "game_id", "game_name", "game_slug", "display_name", "nickname", "avatar_path", "rating", "comment", "created_at" }], "total_count", "limit", "offset" }`. Parámetros inválidos responden `400 VALIDATION_ERROR`.
 
 ---
 

@@ -58,6 +58,40 @@ func (r *PostgresPlayerRepository) FindByEmail(ctx context.Context, email string
 	return model.ToDomain(), nil
 }
 
+// ListForAdmin busca jugadores por nombre visible o nickname y permite filtrar por rol.
+func (r *PostgresPlayerRepository) ListForAdmin(ctx context.Context, search string, role *domain.PlayerRole, limit, offset int) (*domain.PlayerListResult, error) {
+	query := r.db.WithContext(ctx).Model(&PlayerModel{})
+	if search != "" {
+		pattern := "%" + search + "%"
+		query = query.Where("display_name ILIKE ? OR nickname ILIKE ?", pattern, pattern)
+	}
+	if role != nil {
+		query = query.Where("role = ?", string(*role))
+	}
+
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		return nil, fmt.Errorf("failed to count admin player results: %w", err)
+	}
+
+	var models []PlayerModel
+	if err := query.
+		Select("player_id, nickname, display_name, role").
+		Order("display_name ASC, player_id ASC").
+		Limit(limit).
+		Offset(offset).
+		Find(&models).Error; err != nil {
+		return nil, fmt.Errorf("failed to list admin players: %w", err)
+	}
+
+	players := make([]*domain.Player, len(models))
+	for i := range models {
+		players[i] = models[i].ToDomain()
+	}
+
+	return &domain.PlayerListResult{Players: players, TotalCount: total}, nil
+}
+
 // ExistsByNickname verifica si ya existe un jugador registrado con el nickname canonico indicado.
 func (r *PostgresPlayerRepository) ExistsByNickname(ctx context.Context, canonicalNickname string) (bool, error) {
 	var count int64

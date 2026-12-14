@@ -2,6 +2,7 @@ package handler
 
 import (
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -35,6 +36,7 @@ func (h *UserHandler) RegisterRoutes(rg *gin.RouterGroup, authMW, playerOnlyMW g
 func (h *UserHandler) RegisterAdminRoutes(rg *gin.RouterGroup, authMW, adminOnlyMW gin.HandlerFunc) {
 	adminGroup := rg.Group("/admin/players")
 	adminGroup.Use(authMW, adminOnlyMW)
+	adminGroup.GET("", h.ListPlayers)
 	adminGroup.PATCH("/:id/role", h.UpdatePlayerRole)
 }
 
@@ -130,4 +132,50 @@ func (h *UserHandler) UpdatePlayerRole(c *gin.Context) {
 	}
 
 	response.Success(c, http.StatusOK, dto.FromDomainPlayer(player), "Player role updated successfully")
+}
+
+// ListPlayers maneja GET /api/v1/admin/players.
+func (h *UserHandler) ListPlayers(c *gin.Context) {
+	limit, offset, ok := parseAdminPlayerPagination(c)
+	if !ok {
+		return
+	}
+
+	result, err := h.service.ListPlayers(c.Request.Context(), c.Query("search"), c.Query("role"), limit, offset)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+
+	players := make([]dto.AdminPlayerItemResponse, len(result.Players))
+	for i, player := range result.Players {
+		players[i] = dto.FromDomainAdminPlayer(player)
+	}
+	response.Success(c, http.StatusOK, gin.H{
+		"players":     players,
+		"total_count": result.TotalCount,
+		"limit":       limit,
+		"offset":      offset,
+	}, "Players retrieved successfully")
+}
+
+func parseAdminPlayerPagination(c *gin.Context) (int, int, bool) {
+	limit, offset := 20, 0
+	if raw := c.Query("limit"); raw != "" {
+		value, err := strconv.Atoi(raw)
+		if err != nil || value < 1 || value > 100 {
+			response.Error(c, appErrors.Validation("limit must be an integer between 1 and 100", nil))
+			return 0, 0, false
+		}
+		limit = value
+	}
+	if raw := c.Query("offset"); raw != "" {
+		value, err := strconv.Atoi(raw)
+		if err != nil || value < 0 {
+			response.Error(c, appErrors.Validation("offset must be a non-negative integer", nil))
+			return 0, 0, false
+		}
+		offset = value
+	}
+	return limit, offset, true
 }

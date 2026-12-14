@@ -46,6 +46,10 @@ func (r *stubPlayerRepo) FindByEmail(_ context.Context, email string) (*usersDom
 	return nil, usersDomain.ErrPlayerNotFound
 }
 
+func (r *stubPlayerRepo) ListForAdmin(_ context.Context, _ string, _ *usersDomain.PlayerRole, _, _ int) (*usersDomain.PlayerListResult, error) {
+	return &usersDomain.PlayerListResult{Players: []*usersDomain.Player{}}, nil
+}
+
 func (r *stubPlayerRepo) ExistsByNickname(_ context.Context, canonicalNickname string) (bool, error) {
 	_, exists := r.players[canonicalNickname]
 	return exists, nil

@@ -15,6 +15,8 @@ type reviewAuthorRow struct {
 	ReviewID          uuid.UUID
 	PlayerID          uuid.UUID
 	GameID            int
+	GameName          string
+	GameSlug          string
 	AuthorDisplayName string
 	AuthorNickname    string
 	AuthorAvatarPath  string
@@ -103,6 +105,68 @@ func (r *PostgresReviewRepository) ListByGame(ctx context.Context, gameID, limit
 		AverageRating: stats.AverageRating,
 		TotalCount:    stats.TotalCount,
 	}, nil
+}
+
+// ListForModeration lista resenas de todos los juegos o de un juego especifico.
+func (r *PostgresReviewRepository) ListForModeration(ctx context.Context, gameID *int, limit, offset int) (*domain.ReviewModerationListResult, error) {
+	countQuery := r.db.WithContext(ctx).Model(&GameReviewModel{})
+	listQuery := r.db.WithContext(ctx).Table("game_reviews gr").
+		Select(`
+			gr.review_id,
+			gr.player_id,
+			gr.game_id,
+			g.name AS game_name,
+			g.name_slug AS game_slug,
+			p.display_name AS author_display_name,
+			p.nickname AS author_nickname,
+			p.avatar_path AS author_avatar_path,
+			gr.rating,
+			gr.comment,
+			gr.created_at
+		`).
+		Joins("JOIN players p ON p.player_id = gr.player_id").
+		Joins("JOIN games g ON g.game_id = gr.game_id")
+	if gameID != nil {
+		countQuery = countQuery.Where("game_id = ?", *gameID)
+		listQuery = listQuery.Where("gr.game_id = ?", *gameID)
+	}
+
+	var total int64
+	if err := countQuery.Count(&total).Error; err != nil {
+		return nil, fmt.Errorf("failed to count reviews for moderation: %w", err)
+	}
+
+	var rows []reviewAuthorRow
+	if err := listQuery.
+		Order("gr.created_at DESC, gr.review_id DESC").
+		Limit(limit).
+		Offset(offset).
+		Scan(&rows).Error; err != nil {
+		return nil, fmt.Errorf("failed to list reviews for moderation: %w", err)
+	}
+
+	items := make([]*domain.ReviewWithAuthor, len(rows))
+	for i, row := range rows {
+		displayName := row.AuthorDisplayName
+		if displayName == "" {
+			displayName = row.AuthorNickname
+		}
+		items[i] = &domain.ReviewWithAuthor{
+			ID:                row.ReviewID,
+			PlayerID:          row.PlayerID,
+			GameID:            row.GameID,
+			GameName:          row.GameName,
+			GameSlug:          row.GameSlug,
+			AuthorDisplayName: displayName,
+			AuthorNickname:    row.AuthorNickname,
+			AuthorAvatarPath:  row.AuthorAvatarPath,
+			Rating:            row.Rating,
+			Comment:           row.Comment,
+			CreatedAt:         row.CreatedAt,
+		}
+	}
+
+	return &domain.ReviewModerationListResult{Reviews: items, TotalCount: total}, nil
 }
 
 // FindByID busca una resena por su UUID.

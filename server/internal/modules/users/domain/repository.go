@@ -39,6 +39,7 @@ type PlayerRepository interface {
 	Create(ctx context.Context, player *Player) error
 	FindByID(ctx context.Context, id uuid.UUID) (*Player, error)
 	FindByEmail(ctx context.Context, email string) (*Player, error)
+	ListForAdmin(ctx context.Context, search string, role *PlayerRole, limit, offset int) (*PlayerListResult, error)
 	ExistsByNickname(ctx context.Context, canonicalNickname string) (bool, error)
 	Update(ctx context.Context, player *Player) error
 	UpdateFields(ctx context.Context, id uuid.UUID, patch PlayerPatch) error

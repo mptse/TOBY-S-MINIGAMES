@@ -45,6 +45,12 @@ type Player struct {
 	TokenVersion int
 }
 
+// PlayerListResult agrupa una pagina de jugadores para la consola administrativa.
+type PlayerListResult struct {
+	Players    []*Player
+	TotalCount int64
+}
+
 // NewPlayer crea y valida una nueva entidad Player con valores iniciales por defecto.
 func NewPlayer(email, passwordHash, nickname string) (*Player, error) {
 	email = strings.TrimSpace(email)

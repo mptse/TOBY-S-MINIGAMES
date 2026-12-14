@@ -827,6 +827,76 @@ func TestHTTPIntegration_ReviewsReportsAndAdmin(t *testing.T) {
 		t.Fatalf("unexpected review list payload: %+v", listReviews)
 	}
 
+	// 3. Admin listing endpoints are role-protected, filtered, and paginated
+	rec, env = doJSONRequest(t, router, http.MethodGet, "/api/v1/admin/players?search=RevA_"+suffix+"&limit=1&offset=0", nil, adminToken)
+	if rec.Code != http.StatusOK || !env.Success {
+		t.Fatalf("expected 200 listing players as admin, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	var adminPlayers struct {
+		Players []struct {
+			PlayerID string `json:"player_id"`
+			Nickname string `json:"nickname"`
+			Display  string `json:"display_name"`
+			Role     string `json:"role"`
+			Email    string `json:"email"`
+		} `json:"players"`
+		TotalCount int64 `json:"total_count"`
+		Limit      int   `json:"limit"`
+		Offset     int   `json:"offset"`
+	}
+	if err := json.Unmarshal(env.Data, &adminPlayers); err != nil {
+		t.Fatalf("failed decoding admin player list: %v", err)
+	}
+	if len(adminPlayers.Players) != 1 || adminPlayers.TotalCount != 1 ||
+		adminPlayers.Players[0].Nickname != "reva_"+suffix ||
+		adminPlayers.Players[0].Role != "player" ||
+		adminPlayers.Players[0].Email != "" ||
+		adminPlayers.Limit != 1 || adminPlayers.Offset != 0 {
+		t.Fatalf("unexpected admin player list payload: %+v", adminPlayers)
+	}
+	rec, env = doJSONRequest(t, router, http.MethodGet, "/api/v1/admin/players?limit=101", nil, adminToken)
+	if rec.Code != http.StatusBadRequest || env.Error == nil || env.Error.Code != "VALIDATION_ERROR" {
+		t.Fatalf("expected 400 for invalid player page size, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	rec, _ = doJSONRequest(t, router, http.MethodGet, "/api/v1/admin/players", nil, regA.Token)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 listing players as player, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	reviewListPath := fmt.Sprintf("/api/v1/admin/reviews?game_id=%d&limit=1&offset=0", game.ID)
+	rec, env = doJSONRequest(t, router, http.MethodGet, reviewListPath, nil, adminToken)
+	if rec.Code != http.StatusOK || !env.Success {
+		t.Fatalf("expected 200 listing reviews for moderation, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	var adminReviews struct {
+		Reviews []struct {
+			ReviewID string `json:"review_id"`
+			GameName string `json:"game_name"`
+			GameSlug string `json:"game_slug"`
+			Display  string `json:"display_name"`
+			Rating   int    `json:"rating"`
+		} `json:"reviews"`
+		TotalCount int64 `json:"total_count"`
+		Limit      int   `json:"limit"`
+		Offset     int   `json:"offset"`
+	}
+	if err := json.Unmarshal(env.Data, &adminReviews); err != nil {
+		t.Fatalf("failed decoding moderation review list: %v", err)
+	}
+	if len(adminReviews.Reviews) != 1 || adminReviews.TotalCount != 1 ||
+		adminReviews.Reviews[0].ReviewID != createdReview.ReviewID ||
+		adminReviews.Reviews[0].GameName != game.Name ||
+		adminReviews.Reviews[0].GameSlug != gameSlug ||
+		adminReviews.Reviews[0].Display != "RevA_"+suffix ||
+		adminReviews.Reviews[0].Rating != 5 ||
+		adminReviews.Limit != 1 || adminReviews.Offset != 0 {
+		t.Fatalf("unexpected moderation review list payload: %+v", adminReviews)
+	}
+	rec, _ = doJSONRequest(t, router, http.MethodGet, "/api/v1/admin/reviews", nil, regA.Token)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 listing reviews as player, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
 	// 3. Player A creates a report and lists own reports
 	rec, env = doJSONRequest(t, router, http.MethodPost, "/api/v1/reports", map[string]any{
 		"game_slug":   gameSlug,
@@ -880,6 +950,34 @@ func TestHTTPIntegration_ReviewsReportsAndAdmin(t *testing.T) {
 	}
 	_ = json.Unmarshal(env.Data, &modLogin)
 	modToken := modLogin.Token
+
+	rec, env = doJSONRequest(t, router, http.MethodGet, "/api/v1/admin/reviews", nil, modToken)
+	if rec.Code != http.StatusOK || !env.Success {
+		t.Fatalf("expected 200 listing reviews as moderator, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	rec, _ = doJSONRequest(t, router, http.MethodGet, "/api/v1/admin/players", nil, modToken)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 listing players as moderator, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	rec, env = doJSONRequest(t, router, http.MethodGet, "/api/v1/admin/players?search=RevB_"+suffix+"&role=moderator", nil, adminToken)
+	if rec.Code != http.StatusOK || !env.Success {
+		t.Fatalf("expected 200 filtering moderators as admin, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	var promotedPlayerList struct {
+		Players []struct {
+			Nickname string `json:"nickname"`
+			Role     string `json:"role"`
+		} `json:"players"`
+		TotalCount int64 `json:"total_count"`
+	}
+	if err := json.Unmarshal(env.Data, &promotedPlayerList); err != nil {
+		t.Fatalf("failed decoding filtered moderator list: %v", err)
+	}
+	if len(promotedPlayerList.Players) != 1 || promotedPlayerList.TotalCount != 1 ||
+		promotedPlayerList.Players[0].Nickname != "revb_"+suffix ||
+		promotedPlayerList.Players[0].Role != "moderator" {
+		t.Fatalf("unexpected filtered moderator list: %+v", promotedPlayerList)
+	}
 
 	rec, _ = doJSONRequest(t, router, http.MethodPatch, "/api/v1/admin/reports/"+createdReport.ReportID+"/status", map[string]any{
 		"status": "resolved",

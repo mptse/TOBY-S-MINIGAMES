@@ -14,9 +14,12 @@ import (
 )
 
 const (
-	MaxBioLength        = 500
-	MaxAvatarPathLength = 500
-	DefaultAvatarPath   = "default_avatar.png"
+	MaxBioLength             = 500
+	MaxAvatarPathLength      = 500
+	DefaultAvatarPath        = "default_avatar.png"
+	defaultAdminPlayersLimit = 20
+	maxAdminPlayersLimit     = 100
+	maxAdminPlayerSearch     = 100
 )
 
 // AvatarOwnershipChecker verifica si un jugador posee en su inventario un avatar de tienda.
@@ -63,6 +66,39 @@ func (s *UserService) GetProfile(ctx context.Context, playerID uuid.UUID) (*user
 		return nil, appErrors.Internal("failed to fetch player profile")
 	}
 	return player, nil
+}
+
+// ListPlayers pagina jugadores para la administracion, sin exponer credenciales.
+func (s *UserService) ListPlayers(ctx context.Context, search, rawRole string, limit, offset int) (*usersDomain.PlayerListResult, error) {
+	search = strings.TrimSpace(search)
+	if utf8.RuneCountInString(search) > maxAdminPlayerSearch {
+		return nil, appErrors.Validation("search exceeds maximum length of 100 characters", nil)
+	}
+
+	if limit == 0 {
+		limit = defaultAdminPlayersLimit
+	}
+	if limit < 1 || limit > maxAdminPlayersLimit {
+		return nil, appErrors.Validation("limit must be between 1 and 100", nil)
+	}
+	if offset < 0 {
+		return nil, appErrors.Validation("offset cannot be negative", nil)
+	}
+
+	var role *usersDomain.PlayerRole
+	if rawRole != "" {
+		parsedRole, err := usersDomain.ParsePlayerRole(rawRole)
+		if err != nil {
+			return nil, appErrors.Validation(err.Error(), nil)
+		}
+		role = &parsedRole
+	}
+
+	result, err := s.playerRepo.ListForAdmin(ctx, search, role, limit, offset)
+	if err != nil {
+		return nil, appErrors.Internal("failed to list players for administration")
+	}
+	return result, nil
 }
 
 // UpdateProfile actualiza parcialmente nickname, bio y/o avatar_path del jugador autenticado.
@@ -194,6 +230,9 @@ func (s *UserService) UpdateRole(ctx context.Context, targetPlayerID uuid.UUID, 
 	player, err := s.GetProfile(ctx, targetPlayerID)
 	if err != nil {
 		return nil, err
+	}
+	if player.Role == role {
+		return player, nil
 	}
 
 	player.Role = role

@@ -38,6 +38,7 @@ func (h *ReviewHandler) RegisterRoutes(rg *gin.RouterGroup, authMW, playerOnlyMW
 func (h *ReviewHandler) RegisterAdminRoutes(rg *gin.RouterGroup, authMW, modOrAdminMW gin.HandlerFunc) {
 	adminGroup := rg.Group("/admin/reviews")
 	adminGroup.Use(authMW, modOrAdminMW)
+	adminGroup.GET("", h.ListForModeration)
 	adminGroup.DELETE("/:id", h.DeleteByModerator)
 }
 
@@ -71,6 +72,57 @@ func (h *ReviewHandler) ListByGame(c *gin.Context) {
 		"total_count":    res.TotalCount,
 		"reviews":        dto.FromDomainReviewList(res.Reviews),
 	}, "Game reviews retrieved successfully")
+}
+
+// ListForModeration maneja GET /api/v1/admin/reviews.
+func (h *ReviewHandler) ListForModeration(c *gin.Context) {
+	limit, offset, ok := parseAdminReviewPagination(c)
+	if !ok {
+		return
+	}
+
+	var gameID *int
+	if raw := c.Query("game_id"); raw != "" {
+		value, err := strconv.Atoi(raw)
+		if err != nil || value < 1 {
+			response.Error(c, appErrors.Validation("game_id must be a positive integer", nil))
+			return
+		}
+		gameID = &value
+	}
+
+	result, err := h.service.ListForModeration(c.Request.Context(), gameID, limit, offset)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.Success(c, http.StatusOK, gin.H{
+		"reviews":     dto.FromDomainAdminReviewList(result.Reviews),
+		"total_count": result.TotalCount,
+		"limit":       limit,
+		"offset":      offset,
+	}, "Reviews retrieved for moderation")
+}
+
+func parseAdminReviewPagination(c *gin.Context) (int, int, bool) {
+	limit, offset := 20, 0
+	if raw := c.Query("limit"); raw != "" {
+		value, err := strconv.Atoi(raw)
+		if err != nil || value < 1 || value > 100 {
+			response.Error(c, appErrors.Validation("limit must be an integer between 1 and 100", nil))
+			return 0, 0, false
+		}
+		limit = value
+	}
+	if raw := c.Query("offset"); raw != "" {
+		value, err := strconv.Atoi(raw)
+		if err != nil || value < 0 {
+			response.Error(c, appErrors.Validation("offset must be a non-negative integer", nil))
+			return 0, 0, false
+		}
+		offset = value
+	}
+	return limit, offset, true
 }
 
 // Create maneja POST /api/v1/games/:slug/reviews.

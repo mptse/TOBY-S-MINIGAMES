@@ -32,6 +32,14 @@ type PlayerResponse struct {
 	AvatarPath  string    `json:"avatar_path"`
 }
 
+// AdminPlayerItemResponse limita los datos personales expuestos en el listado administrativo.
+type AdminPlayerItemResponse struct {
+	PlayerID    uuid.UUID `json:"player_id"`
+	Nickname    string    `json:"nickname"`
+	DisplayName string    `json:"display_name"`
+	Role        string    `json:"role"`
+}
+
 // GameProfileResponse representa el subperfil de un jugador para un minijuego.
 type GameProfileResponse struct {
 	ProfileID     uuid.UUID      `json:"profile_id"`
@@ -54,6 +62,16 @@ func FromDomainPlayer(p *usersDomain.Player) PlayerResponse {
 		Exp:         p.Exp,
 		Tobycoin:    p.Tobycoin,
 		AvatarPath:  p.AvatarPath,
+	}
+}
+
+// FromDomainAdminPlayer convierte un jugador en el resumen usado por la consola administrativa.
+func FromDomainAdminPlayer(p *usersDomain.Player) AdminPlayerItemResponse {
+	return AdminPlayerItemResponse{
+		PlayerID:    p.ID,
+		Nickname:    p.Nickname,
+		DisplayName: p.DisplayName,
+		Role:        string(p.Role),
 	}
 }
 

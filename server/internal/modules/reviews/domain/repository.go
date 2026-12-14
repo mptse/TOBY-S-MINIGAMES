@@ -16,6 +16,8 @@ type ReviewWithAuthor struct {
 	ID                uuid.UUID
 	PlayerID          uuid.UUID
 	GameID            int
+	GameName          string
+	GameSlug          string
 	AuthorDisplayName string
 	AuthorNickname    string
 	AuthorAvatarPath  string
@@ -31,10 +33,17 @@ type ReviewListResult struct {
 	TotalCount    int64
 }
 
+// ReviewModerationListResult agrupa las resenas paginadas para moderacion.
+type ReviewModerationListResult struct {
+	Reviews    []*ReviewWithAuthor
+	TotalCount int64
+}
+
 // GameReviewRepository define las operaciones de persistencia para las resenas de juegos.
 type GameReviewRepository interface {
 	Create(ctx context.Context, review *GameReview) error
 	ListByGame(ctx context.Context, gameID, limit, offset int) (*ReviewListResult, error)
+	ListForModeration(ctx context.Context, gameID *int, limit, offset int) (*ReviewModerationListResult, error)
 	FindByID(ctx context.Context, id uuid.UUID) (*GameReview, error)
 	Update(ctx context.Context, review *GameReview) error
 	Delete(ctx context.Context, id uuid.UUID) error
