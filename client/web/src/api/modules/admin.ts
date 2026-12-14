@@ -1,5 +1,13 @@
 import { httpClient } from "../core/httpClient";
-import type { GameDetail, Player, PlayerRole, Report, ReportStatus } from "../core/types";
+import type {
+  AdminPlayersResponse,
+  AdminReviewsResponse,
+  GameDetail,
+  Player,
+  PlayerRole,
+  Report,
+  ReportStatus,
+} from "../core/types";
 
 export interface CreateGameInput {
   name: string;
@@ -16,7 +24,41 @@ export interface UpdateGameInput {
   is_active?: boolean;
 }
 
+export interface AdminPlayerFilters {
+  search?: string;
+  role?: PlayerRole;
+  limit?: number;
+  offset?: number;
+}
+
+export interface AdminReviewFilters {
+  gameId?: number;
+  limit?: number;
+  offset?: number;
+}
+
+function queryString(values: Record<string, string | number | undefined>): string {
+  const query = new URLSearchParams();
+  Object.entries(values).forEach(([key, value]) => {
+    if (value !== undefined && value !== "") query.set(key, String(value));
+  });
+  const serialized = query.toString();
+  return serialized ? `?${serialized}` : "";
+}
+
 export const adminApi = {
+  listPlayers(filters: AdminPlayerFilters = {}): Promise<AdminPlayersResponse> {
+    return httpClient.request<AdminPlayersResponse>(
+      `/admin/players${queryString({
+        search: filters.search,
+        role: filters.role,
+        limit: filters.limit,
+        offset: filters.offset,
+      })}`,
+      { auth: true }
+    );
+  },
+
   updatePlayerRole(playerId: string, role: PlayerRole): Promise<Player> {
     return httpClient.request<Player>(`/admin/players/${encodeURIComponent(playerId)}/role`, {
       method: "PATCH",
@@ -70,6 +112,17 @@ export const adminApi = {
   listReports(status?: ReportStatus): Promise<{ reports: Report[] }> {
     const qs = status ? `?status=${encodeURIComponent(status)}` : "";
     return httpClient.request<{ reports: Report[] }>(`/admin/reports${qs}`, { auth: true });
+  },
+
+  listReviews(filters: AdminReviewFilters = {}): Promise<AdminReviewsResponse> {
+    return httpClient.request<AdminReviewsResponse>(
+      `/admin/reviews${queryString({
+        game_id: filters.gameId,
+        limit: filters.limit,
+        offset: filters.offset,
+      })}`,
+      { auth: true }
+    );
   },
 
   updateReportStatus(reportId: string, status: ReportStatus): Promise<Report> {

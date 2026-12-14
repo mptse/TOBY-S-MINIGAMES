@@ -420,6 +420,30 @@ document.getElementById("btn-my-reports").addEventListener("click", async () => 
   renderResponse(res);
 });
 
+document.getElementById("form-admin-players").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const params = new URLSearchParams();
+  ["search", "role", "limit", "offset"].forEach((key) => {
+    const value = fd.get(key)?.toString().trim();
+    if (value) params.set(key, value);
+  });
+  const res = await apiRequest("GET", `/admin/players?${params.toString()}`, null, true);
+  renderResponse(res);
+});
+
+document.getElementById("form-admin-reviews").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const params = new URLSearchParams();
+  ["game_id", "limit", "offset"].forEach((key) => {
+    const value = fd.get(key)?.toString().trim();
+    if (value) params.set(key, value);
+  });
+  const res = await apiRequest("GET", `/admin/reviews?${params.toString()}`, null, true);
+  renderResponse(res);
+});
+
 document.getElementById("form-admin-reports").addEventListener("submit", async (e) => {
   e.preventDefault();
   const status = new FormData(e.target).get("status")?.toString() || "";

@@ -147,6 +147,41 @@ export interface GameReviewsResponse {
   reviews: Review[];
 }
 
+export interface AdminPlayer {
+  player_id: string;
+  nickname: string;
+  display_name: string;
+  role: PlayerRole;
+}
+
+export interface AdminPlayersResponse {
+  players: AdminPlayer[];
+  total_count: number;
+  limit: number;
+  offset: number;
+}
+
+export interface AdminReview {
+  review_id: string;
+  player_id: string;
+  game_id: number;
+  game_name: string;
+  game_slug: string;
+  display_name: string;
+  nickname: string;
+  avatar_path: string;
+  rating: number;
+  comment: string | null;
+  created_at: string;
+}
+
+export interface AdminReviewsResponse {
+  reviews: AdminReview[];
+  total_count: number;
+  limit: number;
+  offset: number;
+}
+
 export type ReportStatus = "pending" | "in_review" | "reviewed" | "resolved" | "dismissed";
 
 export interface Report {

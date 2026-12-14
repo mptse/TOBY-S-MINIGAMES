@@ -93,7 +93,7 @@ Organizar la interfaz alrededor de estas áreas, según las capacidades disponib
 6. **Rankings:** mostrar clasificaciones globales, periódicas o por juego solo cuando esos datos estén disponibles en el contrato de la API.
 7. **Monedas y tienda:** mostrar saldo, artículos o recompensas disponibles y el resultado de cada canje.
 8. **Reseñas e informes:** permitir enviar reseñas de juegos e informar problemas, con confirmación o error visible.
-9. **Administración por rol:** mostrar acciones administrativas únicamente a usuarios autorizados; la autorización real siempre corresponde al backend.
+9. **Administración por rol:** mostrar acciones administrativas únicamente a usuarios autorizados; la autorización real siempre corresponde al backend. El panel web usa `GET /api/v1/admin/players` (solo `admin`) para buscar jugadores y actualizar roles, y `GET /api/v1/admin/reviews` (moderador o administrador) para revisar reseñas; debe respetar la paginación y filtros descritos en [BACKEND.md](../server/BACKEND.md).
 
 Los usuarios registrados son quienes acumulan puntos y participan en rankings. El acceso de invitados se considera una posibilidad futura y no debe darse por implementado salvo que se acuerde y el backend lo soporte.
 

@@ -4,6 +4,7 @@ import { authApi, httpClient, adminApi, reportsApi, reviewsApi, storeApi, usersA
 import type { PlayerRole, ReportStatus } from "./api";
 import { renderAccess } from "./pages/access";
 import { renderAdmin } from "./pages/admin";
+import type { AdminPageFilters } from "./pages/admin";
 import { renderCatalog } from "./pages/catalog";
 import { renderGameDetail } from "./pages/game-detail";
 import { renderProfile } from "./pages/profile";
@@ -52,6 +53,22 @@ function navigate(path: string): void {
   const next = `#/${path.replace(/^\/+/, "")}`;
   if (window.location.hash === next) void renderRoute();
   else window.location.hash = next;
+}
+
+function navigateAdminQuery(updates: Record<string, string | null>): void {
+  const query = routeFromHash().query;
+  Object.entries(updates).forEach(([key, value]) => {
+    if (value === null || value === "") query.delete(key);
+    else query.set(key, value);
+  });
+  const serialized = query.toString();
+  navigate(`admin${serialized ? `?${serialized}` : ""}`);
+}
+
+function parseNonNegativeInteger(value: string | null): number {
+  if (!value || !/^\d+$/.test(value)) return 0;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) ? parsed : 0;
 }
 
 function updateHeader(): void {
@@ -219,6 +236,23 @@ async function submitForm(form: HTMLFormElement): Promise<void> {
       return;
     }
 
+    if (formType === "admin-player-filter") {
+      navigateAdminQuery({
+        player_search: field(form, "search"),
+        player_role: field(form, "role"),
+        player_offset: "0",
+      });
+      return;
+    }
+
+    if (formType === "admin-review-filter") {
+      navigateAdminQuery({
+        game_id: field(form, "game_id"),
+        review_offset: "0",
+      });
+      return;
+    }
+
     if (formType === "admin-create-game") {
       await adminApi.createGame({
         name: field(form, "name"),
@@ -264,7 +298,8 @@ async function submitForm(form: HTMLFormElement): Promise<void> {
       const role = field(form, "role") as PlayerRole;
       await adminApi.updatePlayerRole(field(form, "player_id"), role);
       showToast("Actualizamos el rol del jugador.", "success");
-      form.reset();
+      await renderRoute();
+      return;
     }
 
     if (formType === "admin-report-status") {
@@ -293,6 +328,15 @@ async function handleClick(event: MouseEvent): Promise<void> {
   if (isMusicEnabled() && control?.dataset.action !== "toggle-music") startBackgroundMusic();
   if (!control) return;
   const action = control.dataset.action;
+
+  if (action === "admin-page") {
+    const list = control.dataset.list;
+    const offset = control.dataset.offset;
+    if ((list === "players" || list === "reviews") && offset !== undefined) {
+      navigateAdminQuery({ [`${list === "players" ? "player" : "review"}_offset`]: offset });
+    }
+    return;
+  }
 
   if (action === "toggle-music") {
     const enabled = !isMusicEnabled();
@@ -478,7 +522,21 @@ async function renderRoute(): Promise<void> {
       case "admin": {
         const candidate = route.query.get("status");
         const status = allowedReportStatuses.includes(candidate as ReportStatus) ? candidate as ReportStatus : undefined;
-        markup = await renderAdmin(getSession(), status);
+        const roleCandidate = route.query.get("player_role");
+        const playerRole: PlayerRole | undefined = ["player", "moderator", "admin"].includes(roleCandidate ?? "")
+          ? roleCandidate as PlayerRole
+          : undefined;
+        const rawGameId = route.query.get("game_id");
+        const gameId = rawGameId && /^[1-9]\d*$/.test(rawGameId) ? Number(rawGameId) : undefined;
+        const filters: AdminPageFilters = {
+          status,
+          playerSearch: route.query.get("player_search") ?? "",
+          playerRole,
+          playerOffset: parseNonNegativeInteger(route.query.get("player_offset")),
+          reviewGameId: gameId,
+          reviewOffset: parseNonNegativeInteger(route.query.get("review_offset")),
+        };
+        markup = await renderAdmin(getSession(), filters);
         break;
       }
       default:
@@ -516,9 +574,9 @@ document.addEventListener("input", (event) => {
 });
 document.addEventListener("change", (event) => {
   const target = event.target;
-  if (!(target instanceof HTMLSelectElement) || target.id !== "report-status-filter") return;
-  const query = target.value ? `?status=${encodeURIComponent(target.value)}` : "";
-  navigate(`admin${query}`);
+  if (target instanceof HTMLSelectElement && target.id === "report-status-filter") {
+    navigateAdminQuery({ status: target.value });
+  }
 });
 window.addEventListener("hashchange", () => void renderRoute());
 window.addEventListener("keydown", (event) => {
