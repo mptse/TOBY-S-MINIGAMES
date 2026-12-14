@@ -1317,8 +1317,12 @@ textarea:focus-visible {
   background: #020617;
 }
 
-.closed-game-host > div {
+.game-sandbox-frame {
+  display: block;
+  width: 100%;
   min-height: 368px;
+  border: 0;
+  background: #020617;
 }
 
 .review-delete-button {

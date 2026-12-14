@@ -253,10 +253,10 @@ export async function renderAdmin(identity: SessionIdentity | null, filters: Adm
         <section class="content-panel">
           <div class="section-heading-row"><div><p class="section-kicker">Catálogo</p><h2>Registrar un minijuego</h2></div></div>
           <form class="admin-game-form" data-form="admin-create-game">
-            <label>Nombre<input name="name" required /></label>
-            <label>Slug<input name="name_slug" required pattern="[a-z0-9-]+" placeholder="mi-minijuego" /></label>
-            <label class="span-two">Descripción<textarea name="description" rows="2" required></textarea></label>
-            <label class="span-two">Ruta o URL de miniatura<input name="thumbnail_slug" required placeholder="Debe corresponder a un recurso disponible" /></label>
+            <label>Nombre (máximo 150 caracteres)<input name="name" required maxlength="300" /></label>
+            <label>Slug<input name="name_slug" required maxlength="150" pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="mi-minijuego" /></label>
+            <label class="span-two">Descripción (máximo 1000 caracteres)<textarea name="description" rows="2" required maxlength="2000"></textarea></label>
+            <label class="span-two">Ruta o URL de miniatura<input name="thumbnail_slug" required data-max-bytes="500" placeholder="Debe corresponder a un recurso disponible (máximo 500 bytes)" /></label>
             <label class="checkbox-label"><input type="checkbox" name="is_active" checked /> Publicar como disponible</label>
             <p class="form-message span-two" role="status"></p>
             <button class="button button-gold" type="submit">Crear juego</button>

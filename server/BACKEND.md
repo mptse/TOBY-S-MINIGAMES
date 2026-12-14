@@ -287,7 +287,9 @@ Todas las respuestas expuestas por los handlers deben utilizar el formato unific
    - Guarda en `avatars/<player_id>-<timestamp>.<ext>`, actualiza `players.avatar_path` y elimina el avatar anterior si aplica.
 3. **Miniaturas y Paquetes de Minijuegos (`AdminOnly` — Etapa 7 / `HT-03`):**
    - `POST /api/v1/admin/games/:slug/thumbnail`: sube miniatura (`<= 2 MB`, `png`/`jpeg`/`webp`) bajo `games/<slug>/thumbnail-<ts>.<ext>` y actualiza `thumbnail_slug` en caliente.
-   - `POST /api/v1/admin/games/:slug/bundle`: sube paquete `.zip` (`<= 5 MB` comprimido, `<= 20 MB` descomprimido, `<= 200` archivos, anti-Zip Slip, sin symlinks, *whitelist* de extensiones web estáticas y `index.html` en raíz) bajo `games/<slug>/v-<ts>/`, actualizando `bundle_url` sin reiniciar el servidor.
+   - `POST /api/v1/admin/games/:slug/bundle`: sube paquete `.zip` (`<= 5 MB` comprimido, `<= 20 MB` descomprimido, `<= 200` archivos, sin Zip Slip/symlinks/rutas duplicadas y con *whitelist* de extensiones web estáticas). Requiere `index.html` y `game.js` en la raíz; `game.js` exporta `mount(container, sdk)`.
+   - Los bundles se sirven por `GET /game-bundles/games/<slug>/v-<ts>/<archivo>`, también cuando el almacenamiento es externo. El proxy aplica `nosniff`, CSP y CORS solo para recursos públicos; no se usa directamente el URL del proveedor.
+   - El frontend ejecuta `game.js` en un `iframe sandbox` de origen opaco. Solo expone el SDK de mensajes validado; nunca entrega JWT o `match_token`.
 
 ## 14. Usuarios locales de prueba
 

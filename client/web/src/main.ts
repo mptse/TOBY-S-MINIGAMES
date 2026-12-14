@@ -563,16 +563,55 @@ async function renderRoute(): Promise<void> {
   }
 }
 
+function updateAdminGameFormValidity(form: HTMLFormElement): void {
+  const name = form.elements.namedItem("name");
+  if (name instanceof HTMLInputElement) {
+    const length = Array.from(name.value.trim()).length;
+    name.setCustomValidity(length === 0 ? "Escribe el nombre del minijuego." : length > 150 ? "El nombre admite máximo 150 caracteres." : "");
+  }
+
+  const description = form.elements.namedItem("description");
+  if (description instanceof HTMLTextAreaElement) {
+    const length = Array.from(description.value.trim()).length;
+    description.setCustomValidity(length === 0 ? "Escribe una descripción." : length > 1000 ? "La descripción admite máximo 1000 caracteres." : "");
+  }
+
+  const thumbnail = form.elements.namedItem("thumbnail_slug");
+  if (thumbnail instanceof HTMLInputElement) {
+    const value = thumbnail.value.trim();
+    const bytes = new TextEncoder().encode(value).length;
+    const maxBytes = Number(thumbnail.dataset.maxBytes);
+    thumbnail.setCustomValidity(
+      value.length === 0
+        ? "Escribe la ruta de la miniatura."
+        : !Number.isSafeInteger(maxBytes) || maxBytes < 1 || bytes > maxBytes
+          ? `La ruta de miniatura admite máximo ${maxBytes} bytes.`
+          : ""
+    );
+  }
+}
+
 document.addEventListener("click", (event) => void handleClick(event));
 document.addEventListener("submit", (event) => {
   const target = event.target;
   if (!(target instanceof HTMLFormElement) || !target.dataset.form) return;
+  if (target.dataset.form === "admin-create-game") {
+    updateAdminGameFormValidity(target);
+    if (!target.reportValidity()) {
+      event.preventDefault();
+      return;
+    }
+  }
   event.preventDefault();
   void submitForm(target);
 });
 document.addEventListener("input", (event) => {
   const target = event.target;
-  if (!(target instanceof HTMLInputElement) || target.id !== "game-search") return;
+  if (!(target instanceof HTMLInputElement)) return;
+  if (target.form?.dataset.form === "admin-create-game") {
+    updateAdminGameFormValidity(target.form);
+  }
+  if (target.id !== "game-search") return;
   const query = target.value.trim().toLocaleLowerCase();
   const cards = [...document.querySelectorAll<HTMLElement>(".game-card")];
   let visibleCount = 0;

@@ -38,6 +38,15 @@ func TestNewGame_Validation(t *testing.T) {
 	if _, err := NewGame(strings.Repeat("x", MaxGameNameLength+1), "trivia", "desc", "thumb.png"); err == nil {
 		t.Error("NewGame() expected error for oversized name")
 	}
+	if _, err := NewGame(strings.Repeat("😀", MaxGameNameLength+1), "trivia", "desc", "thumb.png"); err == nil {
+		t.Error("NewGame() expected error for oversized Unicode name")
+	}
+	if _, err := NewGame("Trivia", "trivia", strings.Repeat("x", MaxGameDescriptionLength+1), "thumb.png"); err == nil {
+		t.Error("NewGame() expected error for oversized description")
+	}
+	if _, err := NewGame("Trivia", "trivia", "desc", strings.Repeat("é", MaxGameThumbnailLength/2+1)); err == nil {
+		t.Error("NewGame() expected error for thumbnail slug exceeding byte limit")
+	}
 	g, err := NewGame("Trivia", "trivia", "Juego de trivia", "thumb.png")
 	if err != nil {
 		t.Fatalf("NewGame() unexpected error: %v", err)

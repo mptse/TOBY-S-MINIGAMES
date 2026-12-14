@@ -1,6 +1,9 @@
 package dto
 
 import (
+	"net/url"
+	"strings"
+
 	gamesDomain "github.com/toby-minigames/server/internal/modules/games/domain"
 )
 
@@ -60,7 +63,7 @@ func FromDomainGameSummary(g *gamesDomain.Game) GameSummaryResponse {
 		NameSlug:      g.Slug,
 		Description:   g.Description,
 		ThumbnailSlug: g.ThumbnailSlug,
-		BundleURL:     g.BundleURL,
+		BundleURL:     gameBundleProxyURL(g),
 		IsActive:      g.IsActive,
 	}
 }
@@ -88,8 +91,44 @@ func FromDomainGameDetail(g *gamesDomain.Game) GameDetailResponse {
 		NameSlug:      g.Slug,
 		Description:   g.Description,
 		ThumbnailSlug: g.ThumbnailSlug,
-		BundleURL:     g.BundleURL,
+		BundleURL:     gameBundleProxyURL(g),
 		IsActive:      g.IsActive,
 		Categories:    categories,
 	}
+}
+
+func gameBundleProxyURL(game *gamesDomain.Game) *string {
+	if game.BundleURL == nil {
+		return nil
+	}
+
+	parsed, err := url.Parse(*game.BundleURL)
+	if err != nil || (parsed.Scheme != "" && parsed.Scheme != "http" && parsed.Scheme != "https") {
+		return nil
+	}
+
+	marker := "games/" + game.Slug + "/"
+	index := strings.Index(parsed.Path, marker)
+	if index < 0 {
+		return nil
+	}
+	assetPath := parsed.Path[index:]
+	segments := strings.Split(assetPath, "/")
+	version := ""
+	if len(segments) > 2 {
+		version = strings.TrimPrefix(segments[2], "v-")
+	}
+	if len(segments) < 4 || segments[0] != "games" || segments[1] != game.Slug ||
+		!strings.HasPrefix(segments[2], "v-") || version == "" || strings.Trim(version, "0123456789") != "" ||
+		segments[len(segments)-1] != "index.html" {
+		return nil
+	}
+	for _, segment := range segments {
+		if segment == "" || segment == "." || segment == ".." || strings.ContainsAny(segment, `\:`) {
+			return nil
+		}
+	}
+
+	proxyURL := (&url.URL{Path: "/game-bundles/" + assetPath}).String()
+	return &proxyURL
 }

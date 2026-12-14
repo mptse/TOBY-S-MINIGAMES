@@ -77,6 +77,9 @@ func NewRouterWithOptions(db *gorm.DB, jwtMgr *security.JWTManager, opts RouterO
 	if opts.LocalUploadDir != "" {
 		registerLocalUploadsRoute(router, opts.LocalUploadDir, opts.BlobStorage)
 	}
+	if opts.BlobStorage != nil {
+		registerGameBundleAssetsRoute(router, opts.BlobStorage)
+	}
 
 	router.GET("/health", func(c *gin.Context) {
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)

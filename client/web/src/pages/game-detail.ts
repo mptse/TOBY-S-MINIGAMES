@@ -1,6 +1,6 @@
 import { gamesApi, reviewsApi } from "../api";
 import type { GameDetail, Review } from "../api";
-import { assetUrl, emptyState, escapeHtml, errorText, formatDate, formatNumber } from "../lib/view";
+import { assetUrl, emptyState, escapeHtml, errorText, formatDate, formatNumber, gameBundleProxyUrl } from "../lib/view";
 import type { SessionIdentity } from "../session";
 import { isPlayer } from "../session";
 
@@ -63,7 +63,7 @@ export async function renderGameDetail(
   const ownReview = isPlayer(identity)
     ? reviews?.reviews.find((review) => review.player_id === identity.player_id)
     : undefined;
-  const safeBundle = game.bundle_url ? assetUrl(game.bundle_url, "") : "";
+  const safeBundle = gameBundleProxyUrl(game.bundle_url, game.name_slug);
   const bundleIsSafe = safeBundle.startsWith("http://") || safeBundle.startsWith("https://");
 
   return `

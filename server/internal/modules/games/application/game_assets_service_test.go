@@ -129,14 +129,14 @@ func TestGameAssetsService_UploadBundle(t *testing.T) {
 
 	validZip := buildTestZip(t, map[string]string{
 		"index.html": "<html><body>Trivia</body></html>",
-		"js/main.js": "export function mount() {}",
+		"game.js":    "export function mount() {}",
 	})
 	updated, err := svc.UploadBundle(ctx, "trivia", bytes.NewReader(validZip), int64(len(validZip)))
 	if err != nil {
 		t.Fatalf("UploadBundle() error = %v", err)
 	}
-	if updated.BundleURL == nil || !strings.HasSuffix(*updated.BundleURL, "/index.html") {
-		t.Fatalf("BundleURL = %v, want suffix /index.html", updated.BundleURL)
+	if updated.BundleURL == nil || !strings.HasPrefix(*updated.BundleURL, "/game-bundles/games/trivia/v-") || !strings.HasSuffix(*updated.BundleURL, "/index.html") {
+		t.Fatalf("BundleURL = %v, want the secure bundle proxy URL", updated.BundleURL)
 	}
 
 	// Reject zip without index.html
@@ -146,7 +146,7 @@ func TestGameAssetsService_UploadBundle(t *testing.T) {
 	}
 
 	// Reject disallowed extension (.sh)
-	badExtZip := buildTestZip(t, map[string]string{"index.html": "ok", "hack.sh": "rm -rf /"})
+	badExtZip := buildTestZip(t, map[string]string{"index.html": "ok", "game.js": "export function mount() {}", "hack.sh": "not allowed"})
 	if _, err := svc.UploadBundle(ctx, "trivia", bytes.NewReader(badExtZip), int64(len(badExtZip))); err == nil {
 		t.Error("expected error for disallowed .sh file")
 	}
@@ -160,6 +160,7 @@ func TestGameAssetsService_UploadBundle(t *testing.T) {
 	// Reject unsafe SVG containing <script>
 	xssSVGZip := buildTestZip(t, map[string]string{
 		"index.html": "<html></html>",
+		"game.js":    "export function mount() {}",
 		"icon.svg":   "<svg><script>alert(1)</script></svg>",
 	})
 	if _, err := svc.UploadBundle(ctx, "trivia", bytes.NewReader(xssSVGZip), int64(len(xssSVGZip))); err == nil {
@@ -169,6 +170,32 @@ func TestGameAssetsService_UploadBundle(t *testing.T) {
 	// Reject invalid slug with traversal characters
 	if _, err := svc.UploadBundle(ctx, "../evil", bytes.NewReader(validZip), int64(len(validZip))); err == nil {
 		t.Error("expected error for invalid traversal slug")
+	}
+
+	missingModuleZip := buildTestZip(t, map[string]string{"index.html": "<html></html>"})
+	if _, err := svc.UploadBundle(ctx, "trivia", bytes.NewReader(missingModuleZip), int64(len(missingModuleZip))); err == nil {
+		t.Error("expected error when root game.js is missing")
+	}
+
+	duplicateZip := func() []byte {
+		var buf bytes.Buffer
+		zw := zip.NewWriter(&buf)
+		for _, name := range []string{"game.js", "./game.js", "index.html"} {
+			writer, err := zw.Create(name)
+			if err != nil {
+				t.Fatalf("zip.Create(%q) error = %v", name, err)
+			}
+			if _, err := writer.Write([]byte("entry")); err != nil {
+				t.Fatalf("zip.Write(%q) error = %v", name, err)
+			}
+		}
+		if err := zw.Close(); err != nil {
+			t.Fatalf("zip.Close() error = %v", err)
+		}
+		return buf.Bytes()
+	}()
+	if _, err := svc.UploadBundle(ctx, "trivia", bytes.NewReader(duplicateZip), int64(len(duplicateZip))); err == nil {
+		t.Error("expected error for duplicate normalized zip paths")
 	}
 
 	// Verify ErrNotFound check on non-existent game

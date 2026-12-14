@@ -45,6 +45,42 @@ export function assetUrl(path: string | null | undefined, fallback = "/assets/ma
   }
 }
 
+export function gameBundleProxyUrl(bundleUrl: string | null | undefined, gameSlug: string): string {
+  if (!bundleUrl?.trim() || !gameSlug) return "";
+
+  let url: URL;
+  try {
+    url = new URL(bundleUrl.trim(), `${API_ORIGIN}/`);
+  } catch {
+    return "";
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return "";
+
+  const marker = `/games/${gameSlug}/`;
+  const markerIndex = url.pathname.indexOf(marker);
+  if (markerIndex < 0) return "";
+
+  let segments: string[];
+  try {
+    segments = url.pathname.slice(markerIndex + 1).split("/").map(decodeURIComponent);
+  } catch {
+    return "";
+  }
+  if (
+    segments.length < 4 ||
+    segments[0] !== "games" ||
+    segments[1] !== gameSlug ||
+    !/^v-[0-9]+$/.test(segments[2]) ||
+    segments[segments.length - 1] !== "index.html" ||
+    segments.some((segment) => !segment || segment === "." || segment === ".." || /[\\/:]/.test(segment))
+  ) {
+    return "";
+  }
+
+  const encodedPath = segments.map(encodeURIComponent).join("/");
+  return `${API_ORIGIN}/game-bundles/${encodedPath}`;
+}
+
 export function errorText(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 0) return "No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.";

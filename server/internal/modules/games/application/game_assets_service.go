@@ -148,10 +148,14 @@ func (s *GameAssetsService) UploadBundle(ctx context.Context, slug string, zipRe
 	}
 
 	versionPrefix := fmt.Sprintf("games/%s/v-%d", game.Slug, time.Now().UTC().UnixMilli())
-	uploadedPaths, indexURL, err := s.uploadBundleEntries(ctx, versionPrefix, entries)
+	uploadedPaths, uploadedIndexURL, err := s.uploadBundleEntries(ctx, versionPrefix, entries)
 	if err != nil {
 		s.cleanupUploadedPaths(ctx, uploadedPaths)
 		return nil, err
+	}
+	if uploadedIndexURL == "" {
+		s.cleanupUploadedPaths(ctx, uploadedPaths)
+		return nil, appErrors.Internal("failed to locate uploaded bundle index")
 	}
 
 	var oldBundlePrefix string
@@ -159,7 +163,8 @@ func (s *GameAssetsService) UploadBundle(ctx context.Context, slug string, zipRe
 		oldBundlePrefix = extractBundleVersionPrefix(*game.BundleURL, game.Slug)
 	}
 
-	game.BundleURL = &indexURL
+	bundleURL := fmt.Sprintf("/game-bundles/%s/index.html", versionPrefix)
+	game.BundleURL = &bundleURL
 	if err := s.gameRepo.Update(ctx, game); err != nil {
 		s.cleanupUploadedPaths(ctx, uploadedPaths)
 		return nil, appErrors.Internal("failed to update game bundle_url")
@@ -262,6 +267,8 @@ func validateZipEntries(zr *zip.Reader) ([]validatedZipEntry, error) {
 	var totalUncompressed uint64
 	hasIndexHTML := false
 	entries := make([]validatedZipEntry, 0, len(zr.File))
+	seenPaths := make(map[string]struct{}, len(zr.File))
+	hasGameModule := false
 
 	for _, f := range zr.File {
 		if f.FileInfo().IsDir() {
@@ -275,6 +282,10 @@ func validateZipEntries(zr *zip.Reader) ([]validatedZipEntry, error) {
 		if err != nil {
 			return nil, err
 		}
+		if _, exists := seenPaths[cleanRel]; exists {
+			return nil, appErrors.Validation("duplicate zip entry path", cleanRel)
+		}
+		seenPaths[cleanRel] = struct{}{}
 
 		ext := strings.ToLower(filepath.Ext(cleanRel))
 		contentType, allowed := allowedBundleExts[ext]
@@ -296,6 +307,9 @@ func validateZipEntries(zr *zip.Reader) ([]validatedZipEntry, error) {
 		if cleanRel == "index.html" {
 			hasIndexHTML = true
 		}
+		if cleanRel == "game.js" {
+			hasGameModule = true
+		}
 		entries = append(entries, validatedZipEntry{
 			file:        f,
 			cleanRel:    cleanRel,
@@ -306,12 +320,15 @@ func validateZipEntries(zr *zip.Reader) ([]validatedZipEntry, error) {
 	if !hasIndexHTML {
 		return nil, appErrors.Validation("missing index.html", "bundle root must contain index.html")
 	}
+	if !hasGameModule {
+		return nil, appErrors.Validation("missing game.js", "bundle root must contain the game module")
+	}
 	return entries, nil
 }
 
 func sanitizeZipEntryPath(rawName string) (string, error) {
 	normalized := strings.ReplaceAll(rawName, "\\", "/")
-	if strings.HasPrefix(normalized, "/") || strings.Contains(normalized, ":") {
+	if strings.HasPrefix(normalized, "/") || strings.Contains(normalized, ":") || strings.ContainsRune(normalized, '\x00') {
 		return "", appErrors.Validation("invalid zip entry path", rawName)
 	}
 	for _, seg := range strings.Split(normalized, "/") {

@@ -56,17 +56,21 @@ games/
 
 ## 5. Integración con la Plataforma: `PlatformSDK`
 
-El contrato **`PlatformSDK`** (`games/platform-sdk.js`) estandariza la comunicación entre el contenedor de la plataforma (Host) y cada minijuego **sin usar `window.postMessage`** ni exponer eventos globales en `window`:
+El contrato `PlatformSDK` conecta el Host con cada minijuego mediante el bootstrap controlado `client/web/public/game-frame.js` y mensajes `postMessage` validados:
 
-1. **Aislamiento DOM y de Credenciales:**
-   - El Host monta el minijuego como módulo ES (`mount(container, sdk)`) dentro de un **Shadow DOM (`mode: "closed"`)**.
-   - El Host crea una instancia sellada (`Object.freeze`) mediante `createHostSDK(...)` donde el JWT y el cliente HTTP permanecen encerrados en *closures* privados. El minijuego nunca recibe tokens ni acceso a `sessionStorage`.
+1. **Aislamiento de ejecución y credenciales:**
+   - El Host monta el juego en un `iframe` con `sandbox="allow-scripts"`; no habilita `allow-same-origin`, formularios, ventanas emergentes ni navegación superior.
+   - Una CSP del iframe limita scripts, estilos, imágenes, medios y conexiones a los orígenes del frontend y del proxy de bundles.
+   - El juego recibe solo datos públicos de sesión y las operaciones explícitamente permitidas. El JWT, `match_token` y `sessionStorage` permanecen en el Host.
+   - Los mensajes se aceptan únicamente desde el iframe activo, con un identificador de canal y el origen opaco esperado. El Host valida cada solicitud y el backend vuelve a validar los puntajes.
 2. **Métodos disponibles en `sdk`:**
    - `sdk.getSession()` (`platform_init`): retorna una copia congelada `{ gameSlug, sessionId, mode, player: { displayName, avatarPath, isGuest } }`. `sessionId` identifica la sesión firmada creada por el Host; el JWT y `match_token` no se entregan al minijuego.
    - `sdk.start(gameMode)` (`game_start`): notifica al Host el inicio real de la partida.
    - `sdk.gameOver({ score, durationSeconds, gameMode, gameData })` (`game_over`): envía el resultado al Host; este ejecuta `POST /api/v1/scores` con su JWT y `match_token` privados y resuelve la `Promise` con `{ accepted, xpEarned, tobycoinsEarned }`.
    - `sdk.requestFullscreen(enter)` (`fullscreen_request`): solicita al Host entrar o salir de pantalla completa.
-   - `sdk.on(event, handler)` / `sdk.off(event, handler)`: suscripción a eventos internos del canal privado (`platform_init`, `platform_score_result`, `game_pause`).
+   - `sdk.on(event, handler)` / `sdk.off(event, handler)`: suscripción a eventos del puente (`platform_init`, `platform_score_result`, `game_pause`).
+
+Los ZIP publicados deben incluir `index.html` y `game.js` en la raíz; `game.js` debe exportar `mount(container, sdk)`. El Host usa su propio documento aislado y carga ese módulo directamente, sin ejecutar el `index.html` proporcionado por el ZIP.
 
 ### Flujo de Comunicación Encapsulado
 
@@ -75,19 +79,18 @@ sequenceDiagram
     autonumber
     actor Jugador
     participant Host as Plataforma Host (Closure JWT)
-    participant SDK as PlatformSDK (Object.freeze + EventTarget)
-    participant Minijuego as Minijuego (Shadow DOM closed)
+    participant SDK as Puente PlatformSDK validado
+    participant Minijuego as Minijuego (iframe sandbox)
     participant Backend as Backend API (server/)
 
-    Host->>Minijuego: mount(shadowContainer, sdk)
+    Host->>Minijuego: init(session pública)
+    Minijuego->>Host: request game_start
     Minijuego->>SDK: getSession() [platform_init]
-    Jugador->>Minijuego: Inicia partida
-    Minijuego->>SDK: start(gameMode) [game_start]
     Jugador->>Minijuego: Game Over
-    Minijuego->>SDK: gameOver({ score, durationSeconds, gameData })
+    Minijuego->>Host: request game_over
     SDK->>Backend: POST /api/v1/scores (JWT privado del Host)
     Backend-->>SDK: 201 Created (xp_earned, tobycoins_earned)
-    SDK-->>Minijuego: Promise<{ accepted, xpEarned, tobycoinsEarned }>
+    Host-->>Minijuego: respuesta limitada del SDK
 ```
 
 ---
