@@ -4,24 +4,25 @@ Seguimiento de las etapas para construir el frontend definitivo en `client/web/`
 
 Consulta [Arquitectura y maquetación](./arquitectura-y-maquetacion.md) para conocer la estructura y la interfaz implementadas actualmente.
 
-## Etapas por hacer
+## Etapas implementadas
 
-- [ ] **[Etapa 1 — Base visual y estructura](etapa-1-frontend.md)**
+- [x] **[Etapa 1 — Base visual y estructura](etapa-1-frontend.md)**
   - Estructura inicial, diseño adaptable, navegación común y componentes visuales reutilizables.
-- [ ] **[Etapa 2 — Acceso y sesión](etapa-2-frontend.md)**
+- [x] **[Etapa 2 — Acceso y sesión](etapa-2-frontend.md)**
   - Registro, inicio y cierre de sesión, manejo de sesión y vistas según autenticación.
-- [ ] **[Etapa 3 — Inicio, catálogo y categorías](etapa-3-frontend.md)**
+- [x] **[Etapa 3 — Inicio, catálogo y categorías](etapa-3-frontend.md)**
   - Pantallas de inicio y catálogo conectadas a juegos, categorías y filtros.
-- [ ] **[Etapa 4 — Perfil, partidas y rankings](etapa-4-frontend.md)**
+- [x] **[Etapa 4 — Perfil, partidas y rankings](etapa-4-frontend.md)**
   - Perfil del jugador, historial de partidas, resultados y tablas de clasificación.
-- [ ] **[Etapa 5 — Nickname, economía y tienda](etapa-5-frontend.md)**
+- [x] **[Etapa 5 — Nickname, economía y tienda](etapa-5-frontend.md)**
   - Nickname, saldo, compra de artículos, inventario y equipamiento de avatares.
-- [ ] **[Etapa 6 — Carga de imágenes](etapa-6-frontend.md)**
+- [x] **[Etapa 6 — Carga de imágenes](etapa-6-frontend.md)**
   - Carga y visualización de imágenes de perfil, con validación y estados de transferencia.
-- [ ] **[Etapa 7 — Reseñas, reportes y administración](etapa-7-frontend.md)**
+- [x] **[Etapa 7 — Reseñas, reportes y administración](etapa-7-frontend.md)**
   - Formularios de reseñas y reportes, y pantallas administrativas según el rol.
-- [ ] **[Etapa 8 — Integración de minijuegos y validación final](etapa-8-frontend.md)**
-  - Integración con `PlatformSDK`, flujo de puntuaciones y pruebas de los recorridos completos.
+- [ ] **[Etapa 8 — Integración de minijuegos y validación final](etapa-8-frontend.md)** *(implementación lista; aceptación pendiente)*
+  - Integración de `PlatformSDK`, tokens de partida, envío de puntuaciones y soporte de modos implementados.
+  - Pendiente: ejecutar el smoke test con API/PostgreSQL y validar visualmente los recorridos completos en navegador.
 
 ## Criterios generales
 

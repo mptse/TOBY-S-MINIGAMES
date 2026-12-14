@@ -62,9 +62,9 @@ El contrato **`PlatformSDK`** (`games/platform-sdk.js`) estandariza la comunicac
    - El Host monta el minijuego como módulo ES (`mount(container, sdk)`) dentro de un **Shadow DOM (`mode: "closed"`)**.
    - El Host crea una instancia sellada (`Object.freeze`) mediante `createHostSDK(...)` donde el JWT y el cliente HTTP permanecen encerrados en *closures* privados. El minijuego nunca recibe tokens ni acceso a `sessionStorage`.
 2. **Métodos disponibles en `sdk`:**
-   - `sdk.getSession()` (`platform_init`): retorna una copia congelada `{ gameSlug, sessionId, mode, player: { displayName, avatarPath, isGuest } }`.
+   - `sdk.getSession()` (`platform_init`): retorna una copia congelada `{ gameSlug, sessionId, mode, player: { displayName, avatarPath, isGuest } }`. `sessionId` identifica la sesión firmada creada por el Host; el JWT y `match_token` no se entregan al minijuego.
    - `sdk.start(gameMode)` (`game_start`): notifica al Host el inicio real de la partida.
-   - `sdk.gameOver({ score, durationSeconds, gameMode, gameData })` (`game_over`): envía el resultado al Host; este ejecuta `POST /api/v1/scores` con su JWT privado y resuelve la `Promise` con `{ accepted, xpEarned, tobycoinsEarned }`.
+   - `sdk.gameOver({ score, durationSeconds, gameMode, gameData })` (`game_over`): envía el resultado al Host; este ejecuta `POST /api/v1/scores` con su JWT y `match_token` privados y resuelve la `Promise` con `{ accepted, xpEarned, tobycoinsEarned }`.
    - `sdk.requestFullscreen(enter)` (`fullscreen_request`): solicita al Host entrar o salir de pantalla completa.
    - `sdk.on(event, handler)` / `sdk.off(event, handler)`: suscripción a eventos internos del canal privado (`platform_init`, `platform_score_result`, `game_pause`).
 
@@ -94,5 +94,5 @@ sequenceDiagram
 
 ## 6. Reglas de Desarrollo para Minijuegos
 
-1. **No implementar minijuegos en esta fase:** El desarrollo de los minijuegos comenzará una vez acordado el contrato del `PlatformSDK` y la primera mecánica seleccionada.
+1. **Minijuegos actuales:** Trivia y Memory implementan el contrato del `PlatformSDK`; los nuevos juegos deben documentar sus modos y límites de score y añadir cobertura del contrato antes de publicarse.
 2. **Consultar siempre `games/GAMES.md`:** Toda adición o modificación en este directorio debe alinearse con las especificaciones aquí establecidas.

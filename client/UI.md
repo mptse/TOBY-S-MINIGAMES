@@ -12,7 +12,7 @@ El directorio `client/` albergará las interfaces de usuario que consumen los se
 client/
 ├── UI.md            # Este documento de especificaciones
 ├── mock-client/     # Cliente de prueba temporal (fase actual)
-└── web/             # Frontend definitivo (fase futura)
+└── web/             # Frontend definitivo en TypeScript + Vite
 ```
 
 ---
@@ -95,7 +95,7 @@ Organizar la interfaz alrededor de estas áreas, según las capacidades disponib
 8. **Reseñas e informes:** permitir enviar reseñas de juegos e informar problemas, con confirmación o error visible.
 9. **Administración por rol:** mostrar acciones administrativas únicamente a usuarios autorizados; la autorización real siempre corresponde al backend. El panel web usa `GET /api/v1/admin/players` (solo `admin`) para buscar jugadores y actualizar roles, y `GET /api/v1/admin/reviews` (moderador o administrador) para revisar reseñas; debe respetar la paginación y filtros descritos en [BACKEND.md](../server/BACKEND.md).
 
-Los usuarios registrados son quienes acumulan puntos y participan en rankings. El acceso de invitados se considera una posibilidad futura y no debe darse por implementado salvo que se acuerde y el backend lo soporte.
+Los usuarios registrados acumulan puntos y participan en rankings. Las sesiones de invitado pueden jugar, pero sus puntuaciones no se persisten ni participan en rankings.
 
 ### 3.4. Integración con el backend
 

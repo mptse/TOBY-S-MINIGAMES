@@ -92,7 +92,7 @@ server/
 │
 ├── internal/
 │   ├── modules/                     # Módulos funcionales desacoplados
-│   │   ├── auth/                    # Registro, login, refresh tokens, middleware JWT
+│   │   ├── auth/                    # Registro, login, sesiones de invitado y middleware JWT
 │   │   ├── users/                   # Gestión de perfiles y cuentas de usuario
 │   │   ├── games/                   # Catálogo de juegos, metadatos y configuración en backend
 │   │   ├── scores/                  # Registro, validación y trazabilidad de puntuaciones
@@ -122,7 +122,7 @@ server/
 
 ## 5. Módulos Funcionales del Backend
 
-1. **`auth`:** Registro de cuentas, autenticación con bcrypt, emisión/validación de tokens JWT y middleware de protección de rutas.
+1. **`auth`:** Registro de cuentas, autenticación con bcrypt, emisión/validación de JWT y middleware de protección de rutas. No hay refresh token ni endpoint de revocación global; cerrar sesión en el cliente borra el JWT local, que deja de ser válido al expirar según `JWT_EXPIRATION_HOURS`.
 2. **`users`:** Administración de perfiles, datos del jugador y subperfiles específicos por juego.
 3. **`games`:** Catálogo de minijuegos registrados en la plataforma, configuración de umbrales y metadatos.
 4. **`scores`:** Recepción de resultados de partidas, validación de integridad (duración vs puntuación) y almacenamiento de récords individuales.
@@ -192,14 +192,18 @@ Todas las respuestas expuestas por los handlers deben utilizar el formato unific
 
 ## 9. Contratos de Puntuaciones (`scores`) y Clasificación (`rankings`)
 
-1. **`POST /api/v1/scores` (Protegido `AuthRequired` — acepta `player` y `guest`):**
-   - Body: `{ "game_slug", "game_mode"?, "score", "game_data"? }`.
+1. **`POST /api/v1/scores/sessions` (Protegido `AuthRequired` — acepta `player` y `guest`):**
+   - Body: `{ "game_slug", "game_mode"? }`.
+   - Responde `201 Created` con `{ "session_id", "match_token", "game_slug", "game_mode", "issued_at", "expires_at" }`. El token firmado vincula sujeto, juego, modo e identificador de sesión.
+2. **`POST /api/v1/scores` (Protegido `AuthRequired` — acepta `player` y `guest`):**
+   - Body: `{ "game_slug", "game_mode"?, "score", "duration_seconds", "match_token", "client_match_id", "game_data"? }`.
+   - En el stack Compose el token de partida es obligatorio. El servidor valida firma, expiración, sujeto, juego, modo, duración y los límites de score de Trivia/Memory. La sesión vincula una puntuación persistida a una clave idempotente para evitar duplicar recompensas.
    - `score < 0` retorna `400 VALIDATION_ERROR`. `score == 0` es válido sin recompensa.
    - **Invitado (`guest`):** Responde `200 OK` con `{ "persisted": false, ... }` sin escribir en PostgreSQL.
    - **Jugador (`player`):** Calcula `xp_earned` y `tobycoins_earned` en el servidor y ejecuta una transacción atómica (`match_history` + `game_profiles` + `players`), respondiendo `201 Created` con `{ "persisted": true, "match_id", ... }`.
-2. **`GET /api/v1/users/me/matches` (Protegido `PlayerOnly`):**
+3. **`GET /api/v1/users/me/matches` (Protegido `PlayerOnly`):**
    - Query params opcionales: `?game=<slug>&mode=<game_mode>&limit=20&offset=0`.
-3. **`GET /api/v1/rankings` y `GET /api/v1/rankings/:slug` (Públicos):**
+4. **`GET /api/v1/rankings` y `GET /api/v1/rankings/:slug` (Públicos):**
    - Query params opcionales: `?period=all|daily|weekly&limit=10`.
    - `all` consulta `game_profiles`; `daily`/`weekly` agregan `MAX(score_obtained)` sobre `match_history`.
 
@@ -265,6 +269,9 @@ Todas las respuestas expuestas por los handlers deben utilizar el formato unific
    - `PATCH /api/v1/admin/games/:slug`: actualiza metadatos o `is_active` para activar/desactivar juegos en caliente.
 5. **Bandeja de moderación de reseñas (`ModeratorOrAdmin`):**
    - `GET /api/v1/admin/reviews`: lista reseñas de todos los juegos ordenadas por `created_at DESC` y `review_id DESC`; acepta `game_id` positivo opcional y paginación (`limit` predeterminado `20`, rango `1..100`; `offset` predeterminado `0`). Responde `{ "reviews": [{ "review_id", "player_id", "game_id", "game_name", "game_slug", "display_name", "nickname", "avatar_path", "rating", "comment", "created_at" }], "total_count", "limit", "offset" }`. Parámetros inválidos responden `400 VALIDATION_ERROR`.
+6. **Protección contra envíos repetitivos:**
+   - El middleware de rate limit en memoria limita por conexión remota y, cuando existe, sujeto autenticado. Se aplica a registro, login, invitados, puntuaciones, inicio de sesión de partida, reseñas, reportes y compras. Responde `429 RATE_LIMITED` con `Retry-After`.
+   - Es un control básico para una instancia; no reemplaza un rate limiter compartido entre réplicas ni una verificación autoritativa del estado interno del juego. Los tokens firmados y límites de score reducen abuso simple, pero no prueban que el cliente ejecutó honestamente la partida.
 
 ---
 
@@ -293,3 +300,5 @@ Todas las respuestas expuestas por los handlers deben utilizar el formato unific
 | `admin` | `local-seed-admin@toby.test` |
 
 El comando exige `ENVIRONMENT=development`, genera contraseñas aleatorias al crear las cuentas y las muestra una sola vez en la terminal. Si las cuentas ya existen, conserva sus contraseñas; usa `go run ./cmd/seed-local --reset-passwords` para rotarlas e invalidar sus sesiones. No ejecutes esta utilidad contra bases compartidas o productivas. Desde el directorio `server/`, configura `.env` con el `DATABASE_URL` local y ejecuta el comando; no aplica migraciones automáticamente.
+
+El servicio Compose usa `migrate/migrate` para aplicar `server/migrations/` antes de iniciar la API. El entrypoint de la API ejecuta `cmd/seed-games` antes del servidor; esta carga idempotente usa el driver configurado y provisiona los ZIP versionados y assets predeterminados del catálogo/tienda.

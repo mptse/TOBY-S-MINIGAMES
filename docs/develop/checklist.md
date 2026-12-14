@@ -16,12 +16,13 @@ Seguimiento de etapas del proyecto. Cada etapa completada enlaza a su resumen t�
   - `POST /api/v1/scores` transaccional, cálculo determinista de recompensas, `GET /api/v1/users/me/matches` con filtros `?game=` y `?mode=`, y `GET /api/v1/rankings` (`all`, `daily`, `weekly`).
 - [x] **[Etapa 5 — Economía Virtual y Tienda](etapa-5-economia-tienda.md)** *(HU-12, HU-16)*
   - Seed de recompensas (`000003`), catálogo público `GET /api/v1/store/items`, compra transaccional con `SELECT ... FOR UPDATE` (`POST /api/v1/store/purchase`), inventario (`GET /api/v1/users/me/inventory`) y equipamiento de avatares (`PATCH /api/v1/users/me/inventory/:item_id/equip`).
+- [x] **Etapa 6 — Reseñas, Reportes y Panel Administrativo/Roles** *(HU-08, HT-02, HT-03, HT-18)*
+  - Roles y moderación, reseñas/reportes, endpoints administrativos, filtros/paginación y gestión de catálogo implementados.
 
 ---
 
-## Etapas en Espera (Por Hacer)
+## Etapa en curso
 
-- [ ] **Etapa 6 — Reseñas, Reportes y Panel Administrativo/Roles** *(HU-08, HT-02, HT-03, HT-18)*
-  - Middlewares de rol (`AdminOnly` / `ModeratorOrAdmin`), gestión de roles, moderación de reseñas y reportes, y gestión básica del catálogo de juegos para admins.
-- [ ] **Etapa 7 — PlatformSDK, Minijuegos, Frontend y Pruebas de Carga** *(HU-02, HU-03, HU-04, HU-05, HU-10, HU-13, HT-01)*
-  - Integración de `PlatformSDK`, minijuegos web (`games/trivia/`, `games/memory/`), frontend definitivo (`client/web/`) y pruebas de carga.
+- [ ] **Etapa 7 — PlatformSDK, Minijuegos, Frontend y validación final** *(HU-02, HU-03, HU-04, HU-05, HU-10, HU-13, HT-01)*
+  - **Implementado:** `PlatformSDK`, Trivia/Memory, frontend definitivo, arranque con migraciones y seed de juegos.
+  - **Pendiente de aceptación:** ejecutar Compose desde volúmenes limpios, el smoke test API, las comprobaciones visuales de los juegos y pruebas de carga si forman parte de la evaluación.
