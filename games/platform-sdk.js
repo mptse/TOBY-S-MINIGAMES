@@ -27,7 +27,7 @@ function freezeSession(session) {
  * Crea una instancia sellada de PlatformSDK para entregar a `mount(container, sdk)`.
  * @param {object} options
  * @param {object} options.session - Datos públicos de sesión (sin JWT).
- * @param {(gameMode: string) => void} [options.onStart]
+ * @param {(gameMode: string) => Promise<void>|void} [options.onStart]
  * @param {(result: { score: number, durationSeconds: number, gameMode: string, gameData?: object }) => Promise<object>} options.onGameOver
  * @param {(enter: boolean) => Promise<void>|void} [options.onFullscreen]
  */
@@ -52,11 +52,11 @@ export function createHostSDK({ session, onStart, onGameOver, onFullscreen }) {
       return frozenSession;
     },
 
-    start(gameMode = frozenSession.mode) {
-      started = true;
+    async start(gameMode = frozenSession.mode) {
       if (typeof onStart === "function") {
-        onStart(String(gameMode || "standard"));
+        await onStart(String(gameMode || "standard"));
       }
+      started = true;
     },
 
     async gameOver(payload) {

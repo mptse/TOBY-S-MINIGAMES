@@ -422,13 +422,24 @@ export function mount(container, sdk) {
       summaryRewardsEl.textContent = `Recompensas: +${xp} XP · +${coins} Tobycoins`;
     } catch {
       if (!disposed) {
-        summaryRewardsEl.textContent = "Ronda completada en modo local.";
+        summaryRewardsEl.textContent = "No se pudo registrar el resultado. Inténtalo más tarde.";
       }
     }
   }
 
-  function startRound() {
+  async function startRound() {
     if (disposed || bank.length === 0) return;
+    beginBtn.disabled = true;
+    modeButtons.forEach((button) => { button.disabled = true; });
+    try {
+      await sdk.start(selectedMode);
+    } catch {
+      if (!disposed) feedbackEl.textContent = "No se pudo iniciar la partida. Revisa tu conexión e inténtalo de nuevo.";
+      beginBtn.disabled = false;
+      modeButtons.forEach((button) => { button.disabled = false; });
+      return;
+    }
+    if (disposed) return;
     clearTimers();
     secondsPerQuestion = MODES[selectedMode].seconds;
     roundQuestions = shuffle(bank).slice(0, Math.min(QUESTIONS_PER_ROUND, bank.length));
@@ -442,7 +453,8 @@ export function mount(container, sdk) {
     inRound = true;
     startOverlay.hidden = true;
     winOverlay.hidden = true;
-    sdk.start(selectedMode);
+    beginBtn.disabled = false;
+    modeButtons.forEach((button) => { button.disabled = false; });
     renderQuestion();
   }
 

@@ -106,6 +106,7 @@ export function mount(container, sdk) {
         <button type="button" class="mem-mode-btn" data-mode="standard">4x4</button>
         <button type="button" class="mem-mode-btn" data-mode="hard">5x4</button>
       </div>
+      <span data-session-status role="status"></span>
       <span class="mem-combo-badge" data-hud="combo-badge" hidden></span>
     </div>
 
@@ -154,6 +155,7 @@ export function mount(container, sdk) {
   const soundBtn = shell.querySelector('[data-action="sound"]');
   const fullscreenBtn = shell.querySelector('[data-action="fullscreen"]');
   const modeButtons = [...shell.querySelectorAll("[data-mode]")];
+  const sessionStatusEl = shell.querySelector("[data-session-status]");
   const pauseOverlay = shell.querySelector('[data-overlay="pause"]');
   const winOverlay = shell.querySelector('[data-overlay="win"]');
   const summaryScoreEl = shell.querySelector('[data-summary="score"]');
@@ -241,6 +243,7 @@ export function mount(container, sdk) {
 
   function resetGame() {
     clearTimers();
+    sessionStatusEl.textContent = "";
     flipped = [];
     lockBoard = false;
     started = false;
@@ -315,18 +318,29 @@ export function mount(container, sdk) {
       summaryRewardsEl.textContent = `Recompensas: +${xp} XP · +${coins} Tobycoins`;
     } catch {
       if (!disposed) {
-        summaryRewardsEl.textContent = "Partida completada en modo local.";
+        summaryRewardsEl.textContent = "No se pudo registrar el resultado. Inténtalo más tarde.";
       }
     }
   }
 
-  function handleFlip(card) {
+  async function handleFlip(card) {
     if (disposed || paused || finished || lockBoard || card.matched || flipped.includes(card)) return;
 
     if (!started) {
-      started = true;
-      sdk.start(selectedMode);
+      lockBoard = true;
+      sessionStatusEl.textContent = "Preparando la partida…";
+      try {
+        await sdk.start(selectedMode);
+        started = true;
+        sessionStatusEl.textContent = "";
+      } catch {
+        sessionStatusEl.textContent = "No se pudo iniciar. Revisa tu conexión e inténtalo de nuevo.";
+        lockBoard = false;
+        return;
+      }
+      if (disposed) return;
       startTimer();
+      lockBoard = false;
     }
 
     sound.playFlip();
