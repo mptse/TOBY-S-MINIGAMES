@@ -281,3 +281,15 @@ Todas las respuestas expuestas por los handlers deben utilizar el formato unific
 3. **Miniaturas y Paquetes de Minijuegos (`AdminOnly` — Etapa 7 / `HT-03`):**
    - `POST /api/v1/admin/games/:slug/thumbnail`: sube miniatura (`<= 2 MB`, `png`/`jpeg`/`webp`) bajo `games/<slug>/thumbnail-<ts>.<ext>` y actualiza `thumbnail_slug` en caliente.
    - `POST /api/v1/admin/games/:slug/bundle`: sube paquete `.zip` (`<= 5 MB` comprimido, `<= 20 MB` descomprimido, `<= 200` archivos, anti-Zip Slip, sin symlinks, *whitelist* de extensiones web estáticas y `index.html` en raíz) bajo `games/<slug>/v-<ts>/`, actualizando `bundle_url` sin reiniciar el servidor.
+
+## 14. Usuarios locales de prueba
+
+`go run ./cmd/seed-local` crea, en una base local de desarrollo con las migraciones aplicadas, tres cuentas para probar permisos:
+
+| Rol | Correo |
+| :--- | :--- |
+| `player` | `local-seed-player@toby.test` |
+| `moderator` | `local-seed-moderator@toby.test` |
+| `admin` | `local-seed-admin@toby.test` |
+
+El comando exige `ENVIRONMENT=development`, genera contraseñas aleatorias al crear las cuentas y las muestra una sola vez en la terminal. Si las cuentas ya existen, conserva sus contraseñas; usa `go run ./cmd/seed-local --reset-passwords` para rotarlas e invalidar sus sesiones. No ejecutes esta utilidad contra bases compartidas o productivas. Desde el directorio `server/`, configura `.env` con el `DATABASE_URL` local y ejecuta el comando; no aplica migraciones automáticamente.
