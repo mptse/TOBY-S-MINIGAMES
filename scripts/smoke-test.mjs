@@ -102,8 +102,8 @@ async function main() {
 
   const store = await request("/store/items");
   const balance = scores[scores.length - 1].score.total_tobycoin;
-  const purchase = store.items.find((item) => item.price <= balance);
-  assert.ok(purchase, `store should have an item affordable with ${balance} coins`);
+  const purchase = store.items.find((item) => item.price <= balance && item.metadata?.available !== false);
+  assert.ok(purchase, `store should have an available item affordable with ${balance} coins`);
   await request("/store/purchase", {
     token: playerToken,
     expectedStatus: 201,
