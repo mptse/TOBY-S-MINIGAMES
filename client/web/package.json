@@ -6,7 +6,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit -p tsconfig.web.json"
+    "typecheck": "tsc --noEmit -p tsconfig.web.json",
+    "smoke": "node ../../scripts/smoke-test.mjs"
   },
   "devDependencies": {
     "typescript": "^5.7.0",

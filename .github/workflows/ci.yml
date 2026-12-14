@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: client/web/package-lock.json
+
+      - name: Verify backend
+        working-directory: server
+        run: |
+          go test -count=1 ./...
+          go vet ./...
+
+      - name: Verify frontend
+        working-directory: client/web
+        run: |
+          npm ci
+          npm run typecheck
+          npm run build
+
+      - name: Start clean MVP stack
+        run: |
+          cp server/.env.example .env
+          docker compose up --build --wait --wait-timeout 240 -d
+
+      - name: Run MVP API smoke test
+        working-directory: client/web
+        run: npm run smoke
+
+      - name: Stop MVP stack
+        if: always()
+        run: docker compose down --volumes

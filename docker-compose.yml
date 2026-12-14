@@ -17,6 +17,22 @@ services:
       timeout: 5s
       retries: 5
 
+  migrate:
+    image: migrate/migrate:v4.18.3
+    container_name: tobys_migrate
+    command:
+      - "-path"
+      - "/migrations"
+      - "-database"
+      - "postgres://postgres:postgres@postgres:5432/tobys_minigames?sslmode=disable"
+      - "up"
+    volumes:
+      - ./server/migrations:/migrations:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
   api:
     build:
       context: ./server
@@ -29,15 +45,36 @@ services:
       PORT: "8080"
       ENVIRONMENT: development
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/tobys_minigames?sslmode=disable
-      JWT_SECRET: ${JWT_SECRET:-your_jwt_secret}
+      JWT_SECRET: ${JWT_SECRET:-local-only-development-secret-change-before-deploying}
       JWT_EXPIRATION_HOURS: "24"
+      REQUIRE_MATCH_TOKEN: ${REQUIRE_MATCH_TOKEN:-true}
       STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
       STORAGE_LOCAL_DIR: /app/uploads
       STORAGE_PUBLIC_URL: ${STORAGE_PUBLIC_URL:-http://localhost:8080/uploads}
     volumes:
       - uploads_data:/app/uploads
+      - ./games/bundles:/app/seed/bundles:ro
+      - ./client/web/public/assets:/app/seed/assets:ro
     depends_on:
-      postgres:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8080/health >/dev/null"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  web:
+    build:
+      context: ./client/web
+      dockerfile: Dockerfile
+    container_name: tobys_web
+    restart: unless-stopped
+    ports:
+      - "5173:80"
+    depends_on:
+      api:
         condition: service_healthy
 
   mock-client:
